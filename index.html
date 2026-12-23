@@ -533,6 +533,10 @@
   const btnSigL = document.getElementById('btnSigL');
   const btnSigR = document.getElementById('btnSigR');
   const decisionBar = document.getElementById('decisionBar');
+  const navPanel=document.getElementById('navPanel'), navDist=document.getElementById('navDist'), navText=document.getElementById('navText'), navArrow=document.getElementById('navArrow');
+  let voiceOn=true, navSpoken={};
+  function speak(t){ if(!voiceOn||!window.speechSynthesis) return; try{ const u=new SpeechSynthesisUtterance(t); u.lang='zh-TW'; u.rate=1.05; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch(e){} }
+  document.getElementById('btnVoice').addEventListener('click',e=>{voiceOn=!voiceOn; e.target.textContent=voiceOn?'🔊 語音':'🔇 靜音'; if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();});
 
   const ticketOverlay = document.getElementById('ticketOverlay');
   const btnTkNext = document.getElementById('btnTkNext');
@@ -714,7 +718,7 @@
     signalDir = 0;
     decisionCooldown = 0;
     slowMo = false;
-    navSpoken={}; navPanel.classList.add('hidden');
+    navSpoken={}; navPanel.style.display='none';
     decisionBar.classList.add('hidden');
     signalTimer = 0;
     blinkTimer = 0;
@@ -924,7 +928,7 @@
     decisionBar.classList.add('hidden');
     decisionCooldown = 2.5;
     slowMo = false;
-    navSpoken={}; navPanel.classList.add('hidden');
+    navSpoken={}; navPanel.style.display='none';
   });
 
   function spawnRandomEvent() {
@@ -983,7 +987,7 @@
           signalDir = 0;
     decisionCooldown = 0;
     slowMo = false;
-    navSpoken={}; navPanel.classList.add('hidden');
+    navSpoken={}; navPanel.style.display='none';
     decisionBar.classList.add('hidden');
           updateSignalUI();
         }
@@ -1056,7 +1060,7 @@
       activeEvent = null;
       eventTimerWrap.style.opacity = '0';
       const remain = Math.max(0, TOTAL_DIST - dist);
-      navPanel.classList.remove('hidden');
+      navPanel.style.display='flex';
       navDist.textContent = remain >= 1000 ? (remain/1000).toFixed(1)+' 公里' : Math.round(remain)+' 公尺';
       if (lane >= 3) { navArrow.textContent='↗'; navText.textContent='已進入出口匝道，減速慢行'; }
       else if (lane === 2) { navArrow.textContent='↗'; navText.textContent='靠右行駛，看到出口匝道打右方向燈切出'; }

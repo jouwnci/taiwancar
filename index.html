@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>台灣國道求生記：單手決策違規抓包</title>
+<title>台灣國道求生記 v2：隨機突發事件版</title>
 <style>
   * {
     box-sizing: border-box;
@@ -62,7 +62,7 @@
     gap: 6px;
   }
   .hud-bar {
-    background: rgba(15, 23, 42, 0.85);
+    background: rgba(15, 23, 42, 0.88);
     backdrop-filter: blur(8px);
     border: 1px solid rgba(255,255,255,0.14);
     border-radius: 12px;
@@ -81,7 +81,7 @@
   .danger { color: #f87171 !important; }
 
   .progress-wrap {
-    background: rgba(15, 23, 42, 0.8);
+    background: rgba(15, 23, 42, 0.82);
     border-radius: 999px;
     padding: 4px 10px;
     display: flex;
@@ -122,11 +122,36 @@
     box-shadow: 0 6px 16px rgba(0,0,0,0.45);
     white-space: nowrap;
     opacity: 0;
-    transition: opacity 0.25s;
+    transition: opacity 0.2s;
     pointer-events: none;
+    max-width: 92%;
+    text-align: center;
   }
   #signBanner.warn { background: #b45309; }
   #signBanner.danger { background: #b91c1c; }
+  #signBanner.info { background: #0369a1; }
+
+  /* Active event countdown bar */
+  #eventTimerWrap {
+    position: absolute;
+    top: 136px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 72%;
+    height: 5px;
+    background: rgba(0,0,0,0.5);
+    border-radius: 999px;
+    overflow: hidden;
+    z-index: 22;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  #eventTimerFill {
+    height: 100%;
+    width: 100%;
+    background: #fbbf24;
+  }
 
   /* Bottom One-Hand Controls */
   #controls {
@@ -205,7 +230,7 @@
   #ticketOverlay {
     position: absolute;
     inset: 0;
-    background: rgba(9, 14, 20, 0.76);
+    background: rgba(9, 14, 20, 0.78);
     backdrop-filter: blur(4px);
     z-index: 40;
     display: flex;
@@ -400,18 +425,19 @@
     <div class="progress-wrap">
       <span>國道一號</span>
       <div class="progress-track"><div id="progressFill"></div></div>
-      <span id="hudDist">0.0 / 3.0 km</span>
+      <span id="hudDist">0.0 / 10.0 km</span>
     </div>
   </div>
 
   <!-- Road Sign Banner -->
-  <div id="signBanner">國道限速 100 km/h</div>
+  <div id="signBanner">國道一號北上｜限速 100 km/h</div>
+  <div id="eventTimerWrap"><div id="eventTimerFill"></div></div>
 
   <!-- One-Hand Controls -->
   <div id="controls">
     <div class="hint-mini">可左右滑動畫面換車道，或直接點按鈕</div>
     <div class="ctrl-row">
-      <button class="btn btn-spd" id="btnSlow" type="button">🐢 減速 (90)</button>
+      <button class="btn btn-spd" id="btnSlow" type="button">🐢 減速 (80)</button>
       <button class="btn btn-spd active" id="btnCruise" type="button">🚗 巡航 (100)</button>
       <button class="btn btn-spd" id="btnFast" type="button">⚡ 加速 (118)</button>
     </div>
@@ -447,15 +473,15 @@
   <!-- Start Modal -->
   <div class="overlay" id="startOverlay">
     <div class="modal">
-      <div class="badge">第一階段｜國道篇</div>
+      <div class="badge">v2 加長＋隨機突發事件版</div>
       <h1>🇹🇼 台灣國道求生記</h1>
-      <p>不用管油門和方向盤，車子會自動往前開！你只需要用<strong>一隻手</strong>照平常的習慣做駕駛決策，我們來看看這趟 3 公里國道你會被拍幾張。</p>
+      <p>這趟行程拉長到 <strong>10 公里</strong>，路上會<strong>隨機觸發各種突發狀況</strong>（後車逼車、測速照相、施工封閉、慢車擋道、緊急煞車、出口預告等），每次重玩順序都不同！</p>
       <div class="feature-list">
-        <div class="feature-item">👆 <strong>左右滑動或點按鈕</strong>：換車道（左／中／右／路肩）</div>
-        <div class="feature-item">💡 <strong>獨立方向燈</strong>：遊戲不會提醒你，忘記按直接拍</div>
-        <div class="feature-item">📸 <strong>罰單特寫＋正確開法對照</strong>：讓你真正記住為什麼會被罰</div>
+        <div class="feature-item">👆 <strong>單手操作</strong>：左右滑動換車道，下方三段速度切換</div>
+        <div class="feature-item">💡 <strong>獨立方向燈</strong>：遊戲不提醒你，換車道沒先按直接拍</div>
+        <div class="feature-item">🎲 <strong>隨機突發事件</strong>：考驗你的即時反應與法規觀念</div>
       </div>
-      <button class="primary-btn" id="btnStart" type="button">上國道，開始這趟行程</button>
+      <button class="primary-btn" id="btnStart" type="button">上國道，挑戰 10 公里！</button>
     </div>
   </div>
 
@@ -463,11 +489,11 @@
   <div class="overlay hidden" id="endOverlay">
     <div class="modal">
       <div class="badge" id="endBadge">稱號</div>
-      <h1 id="endTitle">抵達交流道！</h1>
+      <h1 id="endTitle">抵達目的地！</h1>
       <p id="endSummary"></p>
       <div style="font-size:13px;font-weight:800;color:#38bdf8;margin-bottom:6px;">📋 你的開法 vs 正確開法對照</div>
       <div class="compare-box" id="compareBox"></div>
-      <button class="primary-btn" id="btnRestart" type="button">再跑一趟，挑戰零罰單</button>
+      <button class="primary-btn" id="btnRestart" type="button">再跑一趟（隨機事件會洗牌）</button>
     </div>
   </div>
 </div>
@@ -479,6 +505,8 @@
   const ctx = canvas.getContext('2d');
   const flashEl = document.getElementById('flash');
   const signBanner = document.getElementById('signBanner');
+  const eventTimerWrap = document.getElementById('eventTimerWrap');
+  const eventTimerFill = document.getElementById('eventTimerFill');
 
   const hudMoney = document.getElementById('hudMoney');
   const hudSpeed = document.getElementById('hudSpeed');
@@ -550,41 +578,141 @@
   }
 
   // Lanes: 0 = 內側(超車道), 1 = 中線, 2 = 外側, 3 = 路肩(禁行)
-  const TOTAL_DIST = 3000; // meters (3.0 km)
-  let state = 'start'; // start | playing | paused_ticket | ended
+  const TOTAL_DIST = 10000; // 10.0 km (longer trip!)
+  let state = 'start';
   let dist, speed, targetSpeed, lane, visualLane, signalOn, signalTimer, blinkTimer;
-  let money, points, tickets, flags, roadScroll, elapsed;
+  let money, points, tickets, roadScroll, elapsed, exitCaught, shoulderOpen;
+  let activeEvent = null;
+  let nextEventAt = 650;
   let aiCars = [];
+
+  // Pool of random highway events
+  const EVENT_POOL = [
+    {
+      id: 'inner_hog',
+      banner: '⚠️ 後車閃大燈！你佔用內側超車道',
+      type: 'warn',
+      duration: 5.5,
+      onStart: () => { if (lane !== 0) lane = 0; }, // put context or only trigger if in lane 0
+      canTrigger: () => lane === 0 && speed < 100,
+      checkFail: () => lane === 0 && speed < 100,
+      ticket: {
+        title: '內側車道未依規定行駛（龜速佔用）',
+        fine: 6000,
+        pts: 2,
+        reason: '內側車道是「超車道」。在沒塞車的情況下，若未以最高速限行駛或後方有車想超車，就應該切回中線禮讓。',
+        bad: '佔用內側車道時速未達最高速限',
+        good: '先打方向燈切回「中線車道」讓後車通過'
+      }
+    },
+    {
+      id: 'speed_cam',
+      banner: '📷 前方 300m 測速照相｜限速 100',
+      type: 'danger',
+      duration: 4.5,
+      canTrigger: () => true,
+      checkFail: () => speed > 110,
+      ticket: {
+        title: '國道超速行駛（超過速限 10 km/h 以上）',
+        fine: 3000,
+        pts: 1,
+        reason: '一般國道寬容值通常為 10 km/h（以各路段公告為準）。超車時也應留意時速，避免經過測速照相時被拍。',
+        bad: '經過測速照相時仍維持高速超速',
+        good: '看到測速標誌先點「巡航 (100)」或「減速 (80)」'
+      }
+    },
+    {
+      id: 'slow_truck',
+      banner: '🐢 前方車道突現慢速大貨車！注意安全距離',
+      type: 'warn',
+      duration: 4.8,
+      canTrigger: () => lane <= 2,
+      onStart: (ev) => { ev.blockLane = lane; },
+      checkFail: (ev) => lane === ev.blockLane && speed > 92,
+      ticket: {
+        title: '未保持安全距離（跟車過近）',
+        fine: 3000,
+        pts: 1,
+        reason: '小型車在國道應保持「車速除以 2」公尺的安全距離（時速 100 至少要 50 公尺）。遇到慢車應提早減速或打燈換車道。',
+        bad: '前方有慢車擋道，未減速也沒換車道',
+        good: '點「減速 (80)」拉開距離，或打燈換到旁車道'
+      }
+    },
+    {
+      id: 'road_work',
+      banner: '🚧 前方施工封閉目前車道！請儘速避開',
+      type: 'danger',
+      duration: 4.6,
+      canTrigger: () => lane <= 2,
+      onStart: (ev) => { ev.blockLane = lane; },
+      checkFail: (ev) => lane === ev.blockLane,
+      ticket: {
+        title: '未依標誌指示變換車道（闖入施工區）',
+        fine: 1800,
+        pts: 1,
+        reason: '看到國道施工封閉錐桶與標誌時，應提早打方向燈並依序匯入旁車道，硬闖施工區非常危險。',
+        bad: '沒有在倒數結束前離開施工封閉車道',
+        good: '提前打方向燈切換至未封閉的鄰近車道'
+      }
+    },
+    {
+      id: 'emergency_brake',
+      banner: '🚨 前方連環急煞！請立即減速',
+      type: 'danger',
+      duration: 3.8,
+      canTrigger: () => true,
+      checkFail: () => speed > 88,
+      ticket: {
+        title: '未依規定減速／未保持安全煞車距離',
+        fine: 3000,
+        pts: 1,
+        reason: '國道前方突發塞車或事故急煞時，必須立刻點「減速 (80)」並預留緩衝空間，避免追撞。',
+        bad: '前方急煞仍維持 100 以上高車速',
+        good: '第一時間切換「減速 (80)」拉長反應時間'
+      }
+    },
+    {
+      id: 'shoulder_closed',
+      banner: '🚫 路肩未開放時段，切勿行駛路肩',
+      type: 'info',
+      duration: 4.2,
+      canTrigger: () => !shoulderOpen,
+      checkFail: () => lane === 3,
+      ticket: {
+        title: '違規行駛路肩',
+        fine: 4000,
+        pts: 1,
+        reason: '路肩平時是給救護車與故障車使用的緊急通道；除非告示明確寫「開放路肩」且在時段內，否則不能切過去。',
+        bad: '在未開放時段行駛於外側路肩',
+        good: '維持在中線或外側車道行駛'
+      }
+    }
+  ];
 
   function resetGame() {
     dist = 0;
-    lane = 0;        // Deliberately start in Inner Lane (內側) to test lane hogging!
-    visualLane = 0;
-    speed = 92;      // Slightly below 100
-    targetSpeed = 92;
+    lane = 1; // Start in middle lane
+    visualLane = 1;
+    speed = 100;
+    targetSpeed = 100;
     signalOn = false;
     signalTimer = 0;
     blinkTimer = 0;
     money = 36000;
     points = 0;
     tickets = [];
-    flags = {
-      innerHogTimer: 0,
-      innerHogCaught: false,
-      tailgateCaught: false,
-      camCaught: false,
-      shoulderCaught: false,
-      exitCaught: false,
-      noSigCount: 0,
-      noSigShown: false
-    };
     roadScroll = 0;
     elapsed = 0;
+    exitCaught = false;
+    shoulderOpen = false;
+    activeEvent = null;
+    nextEventAt = 600 + Math.random() * 450;
     aiCars = [];
     setSpeedBtn('cruise');
     updateSignalUI();
     updateHUD();
     showBanner('國道一號北上｜限速 100 km/h', '');
+    eventTimerWrap.style.opacity = '0';
   }
 
   function showBanner(text, type = '') {
@@ -592,15 +720,12 @@
     signBanner.className = type;
     signBanner.style.opacity = '1';
   }
-  function hideBanner() {
-    signBanner.style.opacity = '0';
-  }
 
   function setSpeedBtn(mode) {
     btnSlow.classList.toggle('active', mode === 'slow');
     btnCruise.classList.toggle('active', mode === 'cruise');
     btnFast.classList.toggle('active', mode === 'fast');
-    if (mode === 'slow') targetSpeed = 85;
+    if (mode === 'slow') targetSpeed = 80;
     if (mode === 'cruise') targetSpeed = 100;
     if (mode === 'fast') targetSpeed = 118;
   }
@@ -628,9 +753,7 @@
     const next = Math.max(0, Math.min(3, lane + delta));
     if (next === lane) return;
 
-    // Check if signal was turned on before changing lane!
     if (!signalOn) {
-      flags.noSigCount++;
       triggerTicket(
         '變換車道未依規定使用方向燈',
         3000,
@@ -642,19 +765,14 @@
     }
 
     lane = next;
-    // Auto turn off signal shortly after lane change
-    if (signalOn) {
-      signalTimer = 2.6;
-    }
+    if (signalOn) signalTimer = 2.6;
 
-    // Immediate shoulder check
-    if (lane === 3 && !flags.shoulderCaught && dist < 2450) {
-      flags.shoulderCaught = true;
+    if (lane === 3 && !shoulderOpen) {
       triggerTicket(
         '違規行駛路肩',
         4000,
         1,
-        '路肩平常是留給救護車、警車與故障車輛使用的緊急通道；除非告示牌明確寫「開放路肩」且在時段內，否則不能行駛。',
+        '路肩平常是留給救護車、警車與故障車輛使用的緊急通道；除非告示牌明確寫「開放路肩」，否則不能行駛。',
         '切到外側「路肩」想超車',
         '維持在中線或外側車道，不要切上路肩'
       );
@@ -674,9 +792,7 @@
     if (touchStartX === null) return;
     const dx = e.clientX - touchStartX;
     touchStartX = null;
-    if (Math.abs(dx) > 36) {
-      changeLane(dx > 0 ? 1 : -1);
-    }
+    if (Math.abs(dx) > 36) changeLane(dx > 0 ? 1 : -1);
   });
 
   function triggerTicket(title, fine, pts, reason, badAct, goodAct) {
@@ -684,12 +800,10 @@
     points += pts;
     tickets.push({ title, fine, pts, reason, badAct, goodAct });
 
-    // Camera flash + shutter
     flashEl.style.opacity = '0.88';
     setTimeout(() => flashEl.style.opacity = '0', 110);
     playShutter();
 
-    // Pause and show close-up ticket
     state = 'paused_ticket';
     document.getElementById('tkTitle').textContent = title;
     document.getElementById('tkFine').textContent = `罰鍰 $${fine.toLocaleString()}`;
@@ -731,21 +845,21 @@
     hudPoints.classList.toggle('danger', points >= 6);
     const pct = Math.min(100, (dist / TOTAL_DIST) * 100);
     progressFill.style.width = `${pct}%`;
-    hudDist.textContent = `${(dist / 1000).toFixed(1)} / 3.0 km`;
+    hudDist.textContent = `${(dist / 1000).toFixed(1)} / 10.0 km`;
   }
 
   function endGame() {
     state = 'ended';
     const totalFine = tickets.reduce((s, t) => s + t.fine, 0);
     let badge = '🏆 國道模範駕駛';
-    let title = '順利抵達交流道！';
+    let title = '順利抵達 10 公里終點！';
     if (points >= 12) {
       badge = '🚫 駕照吊扣 2 個月';
       title = '記點爆表，請改搭高鐵';
     } else if (tickets.length === 0) {
       badge = '🏆 完美零違規';
-      title = '你是國道清流！';
-    } else if (tickets.length >= 3) {
+      title = '10 公里零失誤，太神了！';
+    } else if (tickets.length >= 4) {
       badge = '💥 國道罰單製造機';
       title = '這趟開得荷包好痛';
     } else {
@@ -755,7 +869,7 @@
     document.getElementById('endBadge').textContent = badge;
     document.getElementById('endTitle').textContent = title;
     document.getElementById('endSummary').textContent =
-      `這趟 3 公里國道共被開了 ${tickets.length} 張罰單，累計罰鍰 $${totalFine.toLocaleString()}，累計記點 ${points} 點。`;
+      `這趟 10 公里國道共被開了 ${tickets.length} 張罰單，累計罰鍰 $${totalFine.toLocaleString()}，累計記點 ${points} 點。`;
 
     const box = document.getElementById('compareBox');
     if (tickets.length === 0) {
@@ -772,86 +886,19 @@
     endOverlay.classList.remove('hidden');
   }
 
-  // Scenario Engine
-  function checkScenarios(dt) {
-    // 1. 0.0km - 0.7km: Inner lane hogging (內側佔用)
-    if (dist > 100 && dist < 720) {
-      if (lane === 0 && speed < 98) {
-        flags.innerHogTimer += dt;
-        showBanner('後車閃大燈！你開在內側超車道', 'warn');
-        if (flags.innerHogTimer > 3.2 && !flags.innerHogCaught) {
-          flags.innerHogCaught = true;
-          triggerTicket(
-            '內側車道未依規定行駛（龜速佔用）',
-            6000,
-            2,
-            '內側車道是「超車道」。在沒塞車的情況下，若未以最高速限行駛或後方有車想超車，就應該切回中線禮讓。',
-            '開在內側時速不到 100，後車閃燈也沒讓開',
-            '先打方向燈切到「中線車道」讓後車先過'
-          );
-        }
-      } else if (lane > 0) {
-        flags.innerHogTimer = 0;
-        showBanner('國道一號北上｜限速 100 km/h', '');
-      }
-    }
-
-    // 2. 0.9km - 1.35km: Fixed Speed Camera (測速照相)
-    if (dist >= 900 && dist < 1350) {
-      showBanner('📷 前方測速照相｜限速 100', 'danger');
-      if (dist > 1180 && dist < 1260 && speed > 110 && !flags.camCaught) {
-        flags.camCaught = true;
-        triggerTicket(
-          '國道超速行駛（超過速限 10 km/h 以上）',
-          3000,
-          1,
-          '一般國道寬容值通常為 10 km/h（以各路段公告為準）。超車時也應留意儀表板，避免經過照相機時超速被拍。',
-          `時速維持 ${Math.round(speed)} km/h 衝過測速照相`,
-          '看到測速標誌先點「巡航 (100)」或「減速 (90)」'
-        );
-      }
-    }
-
-    // 3. 1.5km - 2.0km: Tailgating / Slow truck ahead in lane 1
-    if (dist >= 1500 && dist < 1980) {
-      showBanner('⚠️ 前方中線有慢車，注意安全距離', 'warn');
-      if (dist > 1700 && dist < 1850 && lane === 1 && speed > 96 && !flags.tailgateCaught) {
-        flags.tailgateCaught = true;
-        triggerTicket(
-          '未保持安全距離（跟車過近）',
-          3000,
-          1,
-          '小型車在國道上應保持「車速除以 2」公尺的安全距離（時速 100 至少要 50 公尺）。跟太近遇到前車急煞根本來不及反應。',
-          '中線前方有慢車，卻沒有減速也沒換車道',
-          '提前點「減速 (90)」拉開距離，或打燈換車道'
-        );
-      }
-    }
-
-    // 4. 2.05km - 2.45km: Shoulder temptation
-    if (dist >= 2050 && dist < 2450) {
-      showBanner('🚫 路肩未開放時段，請勿行駛路肩', '');
-    }
-
-    // 5. 2.45km - 3.0km: Exit Ramp (下交流道槽化線)
-    if (dist >= 2450 && dist < 3000) {
-      showBanner('出口預告：前方右轉下交流道 ↗', 'warn');
-      if (dist > 2820 && lane < 2 && !flags.exitCaught) {
-        flags.exitCaught = true;
-        triggerTicket(
-          '下交流道未依規定變換車道（硬切／壓槽化線）',
-          3000,
-          1,
-          '快到交流道出口才從內側或中線硬切出來，很容易壓到白色斜線（槽化線）並造成後方急煞連環撞。應提前靠外側排隊。',
-          '快到出口了還留在內側／中線車道',
-          '看到「出口預告」就提早打燈切到「外側車道」'
-        );
-      }
-    }
-
-    if (dist >= TOTAL_DIST) {
-      endGame();
-    }
+  function spawnRandomEvent() {
+    const candidates = EVENT_POOL.filter(e => e.canTrigger());
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] || EVENT_POOL[1];
+    activeEvent = {
+      def: chosen,
+      timer: chosen.duration,
+      duration: chosen.duration,
+      blockLane: null
+    };
+    if (chosen.onStart) chosen.onStart(activeEvent);
+    showBanner(chosen.banner, chosen.type);
+    eventTimerWrap.style.opacity = '1';
+    eventTimerFill.style.width = '100%';
   }
 
   function step(dt) {
@@ -859,12 +906,11 @@
     elapsed += dt;
 
     // Smooth speed transition
-    speed += (targetSpeed - speed) * Math.min(1, dt * 3.5);
-    const metersPerSec = (speed * 1000) / 3600 * 3.8; // accelerated game scale (~1.5-2 min trip)
+    speed += (targetSpeed - speed) * Math.min(1, dt * 3.2);
+    const metersPerSec = (speed * 1000) / 3600 * 3.4; // ~2.5 - 3 min for 10 km
     dist += metersPerSec * dt;
     roadScroll += speed * dt * 3.2;
 
-    // Smooth lane transition
     visualLane += (lane - visualLane) * Math.min(1, dt * 10);
 
     // Signal auto-cancel countdown & tick
@@ -883,37 +929,73 @@
       }
     }
 
-    // Spawn occasional visual traffic
-    if (Math.random() < dt * 0.85 && aiCars.length < 4) {
+    // Visual traffic
+    if (Math.random() < dt * 0.95 && aiCars.length < 5) {
       const l = Math.floor(Math.random() * 3);
       aiCars.push({
         lane: l,
         y: -80,
-        speed: l === 0 ? 105 : l === 1 ? 82 : 76,
+        speed: l === 0 ? 106 : l === 1 ? 88 : 78,
         color: ['#64748b', '#94a3b8', '#475569', '#cbd5e1'][Math.floor(Math.random() * 4)]
       });
     }
-    aiCars.forEach(c => {
-      c.y += (speed - c.speed + 35) * dt * 2.4;
-    });
+    aiCars.forEach(c => { c.y += (speed - c.speed + 35) * dt * 2.4; });
     aiCars = aiCars.filter(c => c.y < H + 120 && c.y > -160);
 
-    checkScenarios(dt);
+    // Final Exit Ramp Check (last 1.0 km)
+    if (dist >= 9000 && dist < TOTAL_DIST) {
+      activeEvent = null;
+      eventTimerWrap.style.opacity = '0';
+      showBanner('出口預告：前方右轉下交流道 ↗', 'warn');
+      if (dist > 9700 && lane < 2 && !exitCaught) {
+        exitCaught = true;
+        triggerTicket(
+          '下交流道未依規定變換車道（硬切／壓槽化線）',
+          3000,
+          1,
+          '快到交流道出口才從內側或中線硬切出來，很容易壓到槽化線並造成追撞。應提前靠外側排隊。',
+          '快到出口了還留在內側／中線車道',
+          '看到「出口預告」就提早打燈切到「外側車道」'
+        );
+      }
+    } else {
+      // Random Event Scheduler
+      if (activeEvent) {
+        activeEvent.timer -= dt;
+        const pct = Math.max(0, (activeEvent.timer / activeEvent.duration) * 100);
+        eventTimerFill.style.width = `${pct}%`;
+
+        if (activeEvent.timer <= 0) {
+          const failed = activeEvent.def.checkFail(activeEvent);
+          const tk = activeEvent.def.ticket;
+          activeEvent = null;
+          eventTimerWrap.style.opacity = '0';
+          showBanner('國道一號北上｜限速 100 km/h', '');
+          nextEventAt = dist + 650 + Math.random() * 650;
+          if (failed) {
+            triggerTicket(tk.title, tk.fine, tk.pts, tk.reason, tk.bad, tk.good);
+          }
+        }
+      } else if (dist >= nextEventAt) {
+        spawnRandomEvent();
+      }
+    }
+
+    if (dist >= TOTAL_DIST) {
+      endGame();
+    }
     updateHUD();
   }
 
-  // Drawing
   function laneToX(l) {
     const roadLeft = W * 0.08;
     const roadW = W * 0.84;
-    const colW = roadW / 4; // 3 lanes + 1 shoulder
+    const colW = roadW / 4;
     return roadLeft + colW * (l + 0.5);
   }
 
   function render() {
     ctx.clearRect(0, 0, W, H);
-
-    // Background grass/side
     ctx.fillStyle = '#1b3024';
     ctx.fillRect(0, 0, W, H);
 
@@ -921,27 +1003,25 @@
     const roadW = W * 0.84;
     const colW = roadW / 4;
 
-    // Asphalt
     ctx.fillStyle = '#334155';
     ctx.fillRect(roadLeft, 0, roadW, H);
 
-    // Shoulder slightly darker
     ctx.fillStyle = '#293548';
     ctx.fillRect(roadLeft + colW * 3, 0, colW, H);
 
-    // Left yellow line (inner barrier)
+    // Left yellow line
     ctx.fillStyle = '#facc15';
     ctx.fillRect(roadLeft, 0, 5, H);
 
-    // Right white solid line separating Outer Lane and Shoulder
+    // Solid white line before shoulder
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(roadLeft + colW * 3 - 2, 0, 5, H);
 
-    // Outer edge line
+    // Right red edge
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(roadLeft + roadW - 4, 0, 4, H);
 
-    // Dashed lane dividers
+    // Dashed dividers
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
     ctx.lineWidth = 4;
     const dashLen = 46, gapLen = 46;
@@ -949,30 +1029,51 @@
     [1, 2].forEach(i => {
       const x = roadLeft + colW * i;
       for (let y = -dashLen + offset; y < H; y += dashLen + gapLen) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + dashLen);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + dashLen); ctx.stroke();
       }
     });
 
-    // Lane labels near top faintly
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ['內側超車', '中線', '外側', '路肩'].forEach((t, i) => {
-      ctx.fillText(t, laneToX(i), 150);
-    });
+    ['內側超車', '中線', '外側', '路肩'].forEach((t, i) => ctx.fillText(t, laneToX(i), 158));
 
-    // Draw AI Cars
+    // Active event road visuals
+    if (activeEvent) {
+      const progress = 1 - activeEvent.timer / activeEvent.duration;
+      const objY = 120 + progress * (H * 0.45);
+      if (activeEvent.def.id === 'speed_cam') {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(roadLeft, objY - 6, roadW, 12);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(W / 2 - 24, objY - 12, 48, 24);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('測速', W / 2, objY + 4);
+      } else if (activeEvent.def.id === 'road_work' && activeEvent.blockLane !== null) {
+        const bx = laneToX(activeEvent.blockLane);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.roundRect(bx - 24, objY - 18, 48, 36, 6); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('施工', bx, objY + 4);
+      } else if (activeEvent.def.id === 'slow_truck' && activeEvent.blockLane !== null) {
+        const bx = laneToX(activeEvent.blockLane);
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath(); ctx.roundRect(bx - 22, objY - 40, 44, 80, 6); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('慢車', bx, objY + 4);
+      }
+    }
+
+    // AI Cars
     aiCars.forEach(c => {
       const x = laneToX(c.lane);
       ctx.save();
       ctx.translate(x, c.y);
       ctx.fillStyle = c.color;
-      ctx.beginPath();
-      ctx.roundRect(-18, -32, 36, 64, 8);
-      ctx.fill();
+      ctx.beginPath(); ctx.roundRect(-18, -32, 36, 64, 8); ctx.fill();
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-13, -18, 26, 15);
       ctx.fillStyle = '#ef4444';
@@ -981,60 +1082,33 @@
       ctx.restore();
     });
 
-    // Draw scenario props on road
-    // Speed camera gantry at dist ~1200
-    if (dist > 950 && dist < 1300) {
-      const camY = H * 0.62 - (1220 - dist) * 2.2;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(roadLeft, camY - 6, roadW, 12);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(W / 2 - 22, camY - 12, 44, 24);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('測速', W / 2, camY + 4);
-    }
-
     // Player Car
     const px = laneToX(visualLane);
     const py = H * 0.62;
     ctx.save();
     ctx.translate(px, py);
 
-    // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.roundRect(-18, -30, 40, 70, 10);
-    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-18, -30, 40, 70, 10); ctx.fill();
 
-    // Car body
     ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.roundRect(-20, -35, 40, 70, 10);
-    ctx.fill();
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-20, -35, 40, 70, 10); ctx.fill();
+    ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2; ctx.stroke();
 
-    // Windshield & rear window
     ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.roundRect(-15, -20, 30, 17, 4);
-    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-15, -20, 30, 17, 4); ctx.fill();
     ctx.fillRect(-14, 15, 28, 10);
 
-    // Headlights
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(-15, -35, 8, 4);
     ctx.fillRect(7, -35, 8, 4);
 
-    // Brake lights
     if (targetSpeed < 95) {
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(-16, 32, 10, 4);
       ctx.fillRect(6, 32, 10, 4);
     }
 
-    // Blinkers
     if (signalOn && Math.floor(elapsed * 4) % 2 === 0) {
       ctx.fillStyle = '#f59e0b';
       ctx.beginPath(); ctx.arc(-18, -30, 5, 0, Math.PI * 2); ctx.fill();

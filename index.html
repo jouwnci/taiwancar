@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>台灣國道求生記 v2：隨機突發事件版</title>
+<title>台灣國道求生記 v3：林克時間版</title>
 <style>
   * {
     box-sizing: border-box;
@@ -399,6 +399,10 @@
   .compare-card .c-bad { color: #fca5a5; margin-bottom: 2px; }
   .compare-card .c-good { color: #86efac; }
   .hidden { display: none !important; }
+  #decisionBar{position:absolute;left:12px;right:12px;bottom:150px;z-index:35;background:rgba(120,53,15,.96);border:2px solid #fbbf24;border-radius:16px;padding:12px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #decisionBar h3{font-size:17px;margin-bottom:4px}
+  #decisionBar p{font-size:13px;line-height:1.5;color:#fef3c7;margin-bottom:10px}
+  #btnResume{width:100%;padding:12px;border:0;border-radius:12px;background:#fbbf24;color:#111827;font-weight:900;font-size:15px}
 </style>
 </head>
 <body>
@@ -442,10 +446,17 @@
       <button class="btn btn-spd" id="btnFast" type="button">⚡ 加速 (118)</button>
     </div>
     <div class="ctrl-row">
+      <button class="btn btn-sig" id="btnSigL" type="button">◀ 左方向燈<br><span style="font-size:10px;font-weight:700;">未開啟</span></button>
       <button class="btn btn-lane" id="btnLeft" type="button">◀ 切左</button>
-      <button class="btn btn-sig" id="btnSig" type="button">💡 方向燈<br><span id="sigStatus" style="font-size:10px;font-weight:700;">未開啟</span></button>
       <button class="btn btn-lane" id="btnRight" type="button">切右 ▶</button>
+      <button class="btn btn-sig" id="btnSigR" type="button">右方向燈 ▶<br><span style="font-size:10px;font-weight:700;">未開啟</span></button>
     </div>
+  </div>
+
+  <div id="decisionBar" class="hidden">
+    <h3 id="decisionTitle">⏳ 林克時間</h3>
+    <p id="decisionText">照你平常的習慣選：先打對方向的方向燈，再切車道；或調整速度。選好後按繼續。</p>
+    <button id="btnResume" type="button">選好了，繼續行駛 ▶</button>
   </div>
 
   <!-- Ticket Close-up Popup -->
@@ -478,8 +489,8 @@
       <p>這趟行程拉長到 <strong>10 公里</strong>，路上會<strong>隨機觸發各種突發狀況</strong>（後車逼車、測速照相、施工封閉、慢車擋道、緊急煞車、出口預告等），每次重玩順序都不同！</p>
       <div class="feature-list">
         <div class="feature-item">👆 <strong>單手操作</strong>：左右滑動換車道，下方三段速度切換</div>
-        <div class="feature-item">💡 <strong>獨立方向燈</strong>：遊戲不提醒你，換車道沒先按直接拍</div>
-        <div class="feature-item">🎲 <strong>隨機突發事件</strong>：考驗你的即時反應與法規觀念</div>
+        <div class="feature-item">💡 <strong>左右方向燈分開</strong>：切左打左燈、切右打右燈，打錯邊一樣拍</div>
+        <div class="feature-item">🚗 <strong>自動跟車</strong>：前車太慢會自動降速保持距離，不會撞；突發事件進入林克時間慢動作決策</div>
       </div>
       <button class="primary-btn" id="btnStart" type="button">上國道，挑戰 10 公里！</button>
     </div>
@@ -519,8 +530,9 @@
   const btnFast = document.getElementById('btnFast');
   const btnLeft = document.getElementById('btnLeft');
   const btnRight = document.getElementById('btnRight');
-  const btnSig = document.getElementById('btnSig');
-  const sigStatus = document.getElementById('sigStatus');
+  const btnSigL = document.getElementById('btnSigL');
+  const btnSigR = document.getElementById('btnSigR');
+  const decisionBar = document.getElementById('decisionBar');
 
   const ticketOverlay = document.getElementById('ticketOverlay');
   const btnTkNext = document.getElementById('btnTkNext');
@@ -580,7 +592,7 @@
   // Lanes: 0 = 內側(超車道), 1 = 中線, 2 = 外側, 3 = 路肩(禁行)
   const TOTAL_DIST = 10000; // 10.0 km (longer trip!)
   let state = 'start';
-  let dist, speed, targetSpeed, lane, visualLane, signalOn, signalTimer, blinkTimer;
+  let dist, speed, targetSpeed, lane, visualLane, signalDir, signalTimer, blinkTimer, decisionCooldown, slowMo;
   let money, points, tickets, roadScroll, elapsed, exitCaught, shoulderOpen;
   let activeEvent = null;
   let nextEventAt = 650;
@@ -627,7 +639,11 @@
       type: 'warn',
       duration: 4.8,
       canTrigger: () => lane <= 2,
-      onStart: (ev) => { ev.blockLane = lane; },
+      onStart: (ev) => {
+        ev.blockLane = lane;
+        aiCars = aiCars.filter(c => !(c.lane === lane && c.y < 260));
+        aiCars.push({ lane, visualLane: lane, y: 90, speed: 62, curSpeed: 62, color: '#d97706', isTruck: true, laneCooldown: 999 });
+      },
       checkFail: (ev) => lane === ev.blockLane && speed > 92,
       ticket: {
         title: '未保持安全距離（跟車過近）',
@@ -695,7 +711,11 @@
     visualLane = 1;
     speed = 100;
     targetSpeed = 100;
-    signalOn = false;
+    signalDir = 0;
+    decisionCooldown = 0;
+    slowMo = false;
+    navSpoken={}; navPanel.classList.add('hidden');
+    decisionBar.classList.add('hidden');
     signalTimer = 0;
     blinkTimer = 0;
     money = 36000;
@@ -735,17 +755,20 @@
   btnFast.addEventListener('click', () => { ensureAudio(); setSpeedBtn('fast'); });
 
   function updateSignalUI() {
-    btnSig.classList.toggle('active', signalOn);
-    sigStatus.textContent = signalOn ? '閃爍中' : '未開啟';
+    btnSigL.classList.toggle('active', signalDir === -1);
+    btnSigR.classList.toggle('active', signalDir === 1);
+    btnSigL.querySelector('span').textContent = signalDir === -1 ? '閃爍中' : '未開啟';
+    btnSigR.querySelector('span').textContent = signalDir === 1 ? '閃爍中' : '未開啟';
   }
-
-  btnSig.addEventListener('click', () => {
+  function toggleSignal(dir) {
     ensureAudio();
-    signalOn = !signalOn;
+    signalDir = (signalDir === dir) ? 0 : dir;
     signalTimer = 0;
-    if (signalOn) playTick();
+    if (signalDir) playTick();
     updateSignalUI();
-  });
+  }
+  btnSigL.addEventListener('click', () => toggleSignal(-1));
+  btnSigR.addEventListener('click', () => toggleSignal(1));
 
   function changeLane(delta) {
     if (state !== 'playing') return;
@@ -753,19 +776,19 @@
     const next = Math.max(0, Math.min(3, lane + delta));
     if (next === lane) return;
 
-    if (!signalOn) {
+    if (signalDir !== delta) {
       triggerTicket(
         '變換車道未依規定使用方向燈',
         3000,
         1,
         '國道車速快，後車需要提前知道你的動向。變換車道前應先打方向燈並確認安全，不是邊切邊打或根本不打。',
-        '你直接切車道，沒有先開方向燈',
-        '先點「方向燈」亮起來，再滑動換車道'
+        '你切車道時沒打對邊的方向燈',
+        '切左先點左方向燈、切右先點右方向燈，再換車道'
       );
     }
 
     lane = next;
-    if (signalOn) signalTimer = 2.6;
+    if (signalDir) signalTimer = 2.6;
 
     if (lane === 3 && !shoulderOpen) {
       triggerTicket(
@@ -805,6 +828,7 @@
     playShutter();
 
     state = 'paused_ticket';
+    decisionBar.classList.add('hidden');
     document.getElementById('tkTitle').textContent = title;
     document.getElementById('tkFine').textContent = `罰鍰 $${fine.toLocaleString()}`;
     document.getElementById('tkPts').textContent = pts > 0 ? `記點 ${pts} 點` : '無記點';
@@ -823,6 +847,7 @@
   });
 
   btnStart.addEventListener('click', () => {
+    speak('開始導航，國道一號北上，十公里後下交流道');
     ensureAudio();
     resetGame();
     startOverlay.classList.add('hidden');
@@ -886,6 +911,22 @@
     endOverlay.classList.remove('hidden');
   }
 
+  function pauseForDecision(title, text) {
+    if (state !== 'playing' || slowMo) return;
+    slowMo = true; // 林克時間：時間變慢，不完全暫停
+    document.getElementById('decisionTitle').textContent = title;
+    document.getElementById('decisionText').textContent = text;
+    decisionBar.classList.remove('hidden');
+    playTick();
+  }
+  document.getElementById('btnResume').addEventListener('click', () => {
+    ensureAudio();
+    decisionBar.classList.add('hidden');
+    decisionCooldown = 2.5;
+    slowMo = false;
+    navSpoken={}; navPanel.classList.add('hidden');
+  });
+
   function spawnRandomEvent() {
     const candidates = EVENT_POOL.filter(e => e.canTrigger());
     const chosen = candidates[Math.floor(Math.random() * candidates.length)] || EVENT_POOL[1];
@@ -899,22 +940,38 @@
     showBanner(chosen.banner, chosen.type);
     eventTimerWrap.style.opacity = '1';
     eventTimerFill.style.width = '100%';
+    pauseForDecision('⏳ 林克時間！突發狀況', chosen.banner + '。照你平常習慣選：打對邊方向燈再切車道，或調整速度。時間變慢了，選好按繼續恢復正常速度。');
   }
 
   function step(dt) {
     if (state !== 'playing') return;
+    if (slowMo) dt *= 0.12; // 林克時間
     elapsed += dt;
 
+    // 自動跟車 (ACC)：同車道前方有慢車時，自動降到前車速度保持距離，不會撞
+    const playerY0 = H * 0.62;
+    const followCar = aiCars
+      .filter(c => c.lane === lane && c.y < playerY0 && playerY0 - c.y < 230)
+      .sort((a,b) => b.y - a.y)[0];
+    let effectiveTarget = targetSpeed;
+    if (followCar) {
+      const gap = playerY0 - followCar.y;
+      // 距離越近，壓得越慢；保持約 130px 安全間距
+      effectiveTarget = Math.min(targetSpeed, (followCar.curSpeed ?? followCar.speed) + Math.max(-18, (gap - 130) * 0.35));
+      if (gap < 105) effectiveTarget = Math.min(effectiveTarget, (followCar.curSpeed ?? followCar.speed) - 14);
+      if (!activeEvent) showBanner(`🚗 自動跟車中｜前車 ${Math.round(followCar.curSpeed ?? followCar.speed)} km/h，保持安全距離`, 'info');
+    }
     // Smooth speed transition
-    speed += (targetSpeed - speed) * Math.min(1, dt * 3.2);
+    speed += (effectiveTarget - speed) * Math.min(1, dt * 3.2);
     const metersPerSec = (speed * 1000) / 3600 * 3.4; // ~2.5 - 3 min for 10 km
     dist += metersPerSec * dt;
     roadScroll += speed * dt * 3.2;
 
     visualLane += (lane - visualLane) * Math.min(1, dt * 10);
 
+    if (decisionCooldown > 0) decisionCooldown -= dt;
     // Signal auto-cancel countdown & tick
-    if (signalOn) {
+    if (signalDir) {
       blinkTimer += dt;
       if (blinkTimer >= 0.45) {
         blinkTimer = 0;
@@ -923,7 +980,11 @@
       if (signalTimer > 0) {
         signalTimer -= dt;
         if (signalTimer <= 0) {
-          signalOn = false;
+          signalDir = 0;
+    decisionCooldown = 0;
+    slowMo = false;
+    navSpoken={}; navPanel.classList.add('hidden');
+    decisionBar.classList.add('hidden');
           updateSignalUI();
         }
       }
@@ -932,20 +993,77 @@
     // Visual traffic
     if (Math.random() < dt * 0.95 && aiCars.length < 5) {
       const l = Math.floor(Math.random() * 3);
-      aiCars.push({
-        lane: l,
+      if (!aiCars.some(c => c.lane === l && c.y < 90)) aiCars.push({
+        lane: l, visualLane: l, laneCooldown: 2 + Math.random() * 3,
         y: -80,
         speed: l === 0 ? 106 : l === 1 ? 88 : 78,
+        curSpeed: l === 0 ? 106 : l === 1 ? 88 : 78,
         color: ['#64748b', '#94a3b8', '#475569', '#cbd5e1'][Math.floor(Math.random() * 4)]
       });
     }
-    aiCars.forEach(c => { c.y += (speed - c.speed + 35) * dt * 2.4; });
+    // 每台車依前車實際速度放慢（前前車慢，整串一起慢）
+    [0,1,2].forEach(l => {
+      const cars = aiCars.filter(c => c.lane === l).sort((a,b) => a.y - b.y);
+      cars.forEach((c, i) => {
+        let want = c.speed;
+        if (i > 0) {
+          const gapAhead = c.y - cars[i-1].y;
+          if (gapAhead < 190) want = Math.min(want, (cars[i-1].curSpeed ?? cars[i-1].speed) + Math.max(-16, (gapAhead - 125) * 0.3));
+        }
+        c.curSpeed = (c.curSpeed ?? c.speed) + (want - (c.curSpeed ?? c.speed)) * Math.min(1, dt * 3);
+      });
+    });
+    // 前車遇慢車：打方向燈換車道（旁車道沒車才切），不然就跟車
+    aiCars.forEach(c => {
+      if (c.visualLane === undefined) c.visualLane = c.lane;
+      c.visualLane += (c.lane - c.visualLane) * Math.min(1, dt * 2.2);
+      if (c.isTruck) return;
+      c.laneCooldown = (c.laneCooldown ?? 2) - dt;
+      const blocked = (c.curSpeed ?? c.speed) < c.speed - 12;
+      if (blocked && c.laneCooldown <= 0 && Math.abs(c.visualLane - c.lane) < 0.05) {
+        for (const dir of [-1, 1]) {
+          const nl = c.lane + dir;
+          if (nl < 0 || nl > 2) continue;
+          const clear = !aiCars.some(o => o !== c && o.lane === nl && Math.abs(o.y - c.y) < 150)
+            && !(nl === lane && Math.abs(H * 0.62 - c.y) < 150);
+          if (clear) { c.lane = nl; c.signalDir = dir; c.laneCooldown = 4; break; }
+        }
+        if (c.laneCooldown <= 0) c.laneCooldown = 1.2; // 沒空位就跟車，稍後再試
+      }
+    });
+    aiCars.forEach(c => { c.y += (speed - (c.curSpeed ?? c.speed) + 35) * dt * 2.4; });
+    // 同車道保持間距，但絕不把車推擠進玩家車身
+    [0,1,2].forEach(l => {
+      const cars = aiCars.filter(c => c.lane === l).sort((a,b) => a.y - b.y);
+      for (let i = 1; i < cars.length; i++) {
+        if (cars[i].y - cars[i-1].y < 105) cars[i].y = cars[i-1].y + 105;
+      }
+      // 若整串被推到玩家位置，整串往前推回去
+      if (l === lane) {
+        const limit = H * 0.62 - 118;
+        const last = cars.filter(c => c.y < H * 0.62).pop();
+        if (last && last.y > limit) {
+          const push = last.y - limit;
+          cars.forEach(c => { if (c.y < H * 0.62) c.y -= push; });
+        }
+      }
+    });
     aiCars = aiCars.filter(c => c.y < H + 120 && c.y > -160);
+    // 自動跟車在速度計算處理，不會撞上前車
 
     // Final Exit Ramp Check (last 1.0 km)
-    if (dist >= 9000 && dist < TOTAL_DIST) {
+    if (dist >= 8800 && dist < TOTAL_DIST) {
       activeEvent = null;
       eventTimerWrap.style.opacity = '0';
+      const remain = Math.max(0, TOTAL_DIST - dist);
+      navPanel.classList.remove('hidden');
+      navDist.textContent = remain >= 1000 ? (remain/1000).toFixed(1)+' 公里' : Math.round(remain)+' 公尺';
+      if (lane >= 3) { navArrow.textContent='↗'; navText.textContent='已進入出口匝道，減速慢行'; }
+      else if (lane === 2) { navArrow.textContent='↗'; navText.textContent='靠右行駛，看到出口匝道打右方向燈切出'; }
+      else { navArrow.textContent='➡'; navText.textContent='請提前打右方向燈，靠右切到外側車道'; }
+      const marks=[[1150,'一公里後下交流道，請提前靠右'],[550,'五百公尺後下交流道'],[220,'前方出口，請打右方向燈切出匝道']];
+      marks.forEach(([d,t])=>{ if(remain<=d && !navSpoken[d]){navSpoken[d]=1; speak(t);} });
+      if (lane>=3 && !navSpoken.exit){navSpoken.exit=1; speak('已下交流道，減速慢行');}
       showBanner('出口預告：前方右轉下交流道 ↗', 'warn');
       if (dist > 9700 && lane < 2 && !exitCaught) {
         exitCaught = true;
@@ -1057,25 +1175,43 @@
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 11px sans-serif';
         ctx.fillText('施工', bx, objY + 4);
-      } else if (activeEvent.def.id === 'slow_truck' && activeEvent.blockLane !== null) {
-        const bx = laneToX(activeEvent.blockLane);
-        ctx.fillStyle = '#d97706';
-        ctx.beginPath(); ctx.roundRect(bx - 22, objY - 40, 44, 80, 6); ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText('慢車', bx, objY + 4);
       }
     }
 
+    // 出口匝道（最後路段，右側分岔＋綠色指示牌）
+    if (dist > 8800) {
+      const t = Math.min(1, (dist - 8800) / 900);
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(roadLeft + laneW * 3, H);
+      ctx.lineTo(roadLeft + laneW * 4, H);
+      ctx.lineTo(W - 4, H * (1 - t * 0.55));
+      ctx.lineTo(roadLeft + laneW * 3 + 26 * t, H * (1 - t * 0.55));
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(roadLeft + laneW * 3, H); ctx.lineTo(roadLeft + laneW * 3 + 26 * t, H * (1 - t * 0.55)); ctx.stroke();
+      // 綠色出口牌
+      const signY = 150 - t * 60;
+      ctx.fillStyle = '#166534'; ctx.beginPath(); ctx.roundRect(W - 128, signY, 112, 44, 6); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('出口 EXIT ↗', W - 72, signY + 19);
+      ctx.font = '11px sans-serif';
+      ctx.fillText(Math.max(0, Math.round(TOTAL_DIST - dist)) + ' m', W - 72, signY + 36);
+    }
     // AI Cars
     aiCars.forEach(c => {
-      const x = laneToX(c.lane);
+      const x = laneToX(c.visualLane ?? c.lane);
       ctx.save();
       ctx.translate(x, c.y);
       ctx.fillStyle = c.color;
-      ctx.beginPath(); ctx.roundRect(-18, -32, 36, 64, 8); ctx.fill();
+      if (c.isTruck) { ctx.beginPath(); ctx.roundRect(-21, -48, 42, 96, 6); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('慢車', 0, 4); }
+      else { ctx.beginPath(); ctx.roundRect(-18, -32, 36, 64, 8); ctx.fill(); }
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-13, -18, 26, 15);
+      if (c.signalDir && Math.abs((c.visualLane ?? c.lane) - c.lane) > 0.03 && Math.floor(performance.now() / 280) % 2 === 0) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(c.signalDir < 0 ? -17 : 17, 28, 4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(-14, 29, 8, 3);
       ctx.fillRect(6, 29, 8, 3);
@@ -1109,12 +1245,11 @@
       ctx.fillRect(6, 32, 10, 4);
     }
 
-    if (signalOn && Math.floor(elapsed * 4) % 2 === 0) {
+    if (signalDir && Math.floor(performance.now() / 280) % 2 === 0) {
       ctx.fillStyle = '#f59e0b';
-      ctx.beginPath(); ctx.arc(-18, -30, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(18, -30, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(-18, 30, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(18, 30, 5, 0, Math.PI * 2); ctx.fill();
+      const sx = signalDir < 0 ? -18 : 18;
+      ctx.beginPath(); ctx.arc(sx, -30, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, 30, 5, 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.restore();

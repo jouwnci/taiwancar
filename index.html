@@ -1,1 +1,1063 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>台灣國道求生記：單手決策違規抓包</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    touch-action: none;
+    color: #f8fafc;
+  }
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    overflow: hidden;
+    background: #1e293b;
+    box-shadow: 0 0 40px rgba(0,0,0,0.6);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 
+  /* Camera flash */
+  #flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 45;
+    transition: opacity 0.08s ease-out;
+  }
+
+  /* Top HUD */
+  #hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    z-index: 20;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hud-bar {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .stat { display: flex; flex-direction: column; }
+  .stat-label { font-size: 10px; color: #94a3b8; }
+  .stat-val { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .money { color: #4ade80; }
+  .points { color: #fbbf24; }
+  .speed { color: #38bdf8; }
+  .danger { color: #f87171 !important; }
+
+  .progress-wrap {
+    background: rgba(15, 23, 42, 0.8);
+    border-radius: 999px;
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: #cbd5e1;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .progress-track {
+    flex: 1;
+    height: 6px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  #progressFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    transition: width 0.2s linear;
+  }
+
+  /* Alert Banner (context signs) */
+  #signBanner {
+    position: absolute;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    background: #15803d;
+    border: 2px solid #fff;
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+  }
+  #signBanner.warn { background: #b45309; }
+  #signBanner.danger { background: #b91c1c; }
+
+  /* Bottom One-Hand Controls */
+  #controls {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    padding: 10px 12px 18px;
+    background: linear-gradient(to top, rgba(15,23,42,0.96) 65%, rgba(15,23,42,0));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ctrl-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .btn {
+    border: 1.5px solid rgba(255,255,255,0.2);
+    background: rgba(30, 41, 59, 0.92);
+    color: #f8fafc;
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 12px 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    touch-action: manipulation;
+    transition: transform 0.06s, background 0.12s, border-color 0.12s;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-lane { flex: 1; font-size: 15px; }
+  .btn-sig {
+    flex: 1.1;
+    background: rgba(51, 65, 85, 0.95);
+    border-color: rgba(251, 191, 36, 0.35);
+    font-size: 12px;
+    color: #fde68a;
+  }
+  .btn-sig.active {
+    background: #f59e0b !important;
+    color: #111827 !important;
+    border-color: #fef08a !important;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.7);
+    animation: blinkBtn 0.55s infinite alternate;
+  }
+  @keyframes blinkBtn {
+    from { opacity: 1; }
+    to { opacity: 0.7; }
+  }
+  .btn-spd {
+    flex: 1;
+    padding: 9px 6px;
+    font-size: 12.5px;
+    background: rgba(15, 23, 42, 0.9);
+  }
+  .btn-spd.active {
+    background: rgba(56, 189, 248, 0.25);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+  .hint-mini {
+    text-align: center;
+    font-size: 11px;
+    color: #94a3b8;
+    letter-spacing: 0.3px;
+  }
+
+  /* Ticket Popup (Close-up) */
+  #ticketOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 14, 20, 0.76);
+    backdrop-filter: blur(4px);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .ticket-card {
+    background: #fffdf5;
+    color: #1e293b;
+    width: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    border: 2px solid #dc2626;
+    animation: popIn 0.2s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(0.88); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .ticket-header {
+    background: #dc2626;
+    color: #fff;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 900;
+    font-size: 16px;
+  }
+  .ticket-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ticket-title {
+    font-size: 18px;
+    font-weight: 900;
+    color: #b91c1c;
+  }
+  .ticket-stats {
+    display: flex;
+    gap: 10px;
+    background: #fef2f2;
+    border: 1px dashed #fca5a5;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-weight: 800;
+    font-size: 15px;
+    color: #991b1b;
+    justify-content: space-between;
+  }
+  .ticket-why {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #334155;
+    background: #f1f5f9;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .ticket-why strong { color: #0f172a; display: block; margin-bottom: 3px; }
+  .ticket-btn {
+    margin-top: 4px;
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 12px;
+    background: #0f172a;
+    color: #fff;
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  /* Start / End Modal */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 14, 22, 0.9);
+    backdrop-filter: blur(8px);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .modal {
+    background: #0f172a;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 20px;
+    padding: 22px;
+    width: 100%;
+    max-height: 92%;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #f59e0b;
+    color: #111827;
+    font-weight: 800;
+    font-size: 12.5px;
+    margin-bottom: 8px;
+  }
+  .modal h1 {
+    font-size: 22px;
+    color: #fbbf24;
+    margin-bottom: 8px;
+  }
+  .modal p {
+    font-size: 13.5px;
+    color: #cbd5e1;
+    line-height: 1.55;
+    margin-bottom: 12px;
+  }
+  .feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: #e2e8f0;
+  }
+  .feature-item {
+    background: rgba(255,255,255,0.06);
+    padding: 9px 12px;
+    border-radius: 10px;
+    border-left: 3px solid #38bdf8;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #111827;
+    font-weight: 900;
+    font-size: 16px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(245,158,11,0.35);
+  }
+  .compare-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  .compare-card {
+    background: #1e293b;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .compare-card .c-head {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 800;
+    color: #f87171;
+    margin-bottom: 4px;
+  }
+  .compare-card .c-bad { color: #fca5a5; margin-bottom: 2px; }
+  .compare-card .c-good { color: #86efac; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gameCanvas"></canvas>
+  <div id="flash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-bar">
+      <div class="stat">
+        <span class="stat-label">荷包餘額</span>
+        <span class="stat-val money" id="hudMoney">$36,000</span>
+      </div>
+      <div class="stat" style="align-items:center;">
+        <span class="stat-label">目前時速</span>
+        <span class="stat-val speed" id="hudSpeed">100 km/h</span>
+      </div>
+      <div class="stat" style="align-items:flex-end;">
+        <span class="stat-label">違規記點</span>
+        <span class="stat-val points" id="hudPoints">0 / 12</span>
+      </div>
+    </div>
+    <div class="progress-wrap">
+      <span>國道一號</span>
+      <div class="progress-track"><div id="progressFill"></div></div>
+      <span id="hudDist">0.0 / 3.0 km</span>
+    </div>
+  </div>
+
+  <!-- Road Sign Banner -->
+  <div id="signBanner">國道限速 100 km/h</div>
+
+  <!-- One-Hand Controls -->
+  <div id="controls">
+    <div class="hint-mini">可左右滑動畫面換車道，或直接點按鈕</div>
+    <div class="ctrl-row">
+      <button class="btn btn-spd" id="btnSlow" type="button">🐢 減速 (90)</button>
+      <button class="btn btn-spd active" id="btnCruise" type="button">🚗 巡航 (100)</button>
+      <button class="btn btn-spd" id="btnFast" type="button">⚡ 加速 (118)</button>
+    </div>
+    <div class="ctrl-row">
+      <button class="btn btn-lane" id="btnLeft" type="button">◀ 切左</button>
+      <button class="btn btn-sig" id="btnSig" type="button">💡 方向燈<br><span id="sigStatus" style="font-size:10px;font-weight:700;">未開啟</span></button>
+      <button class="btn btn-lane" id="btnRight" type="button">切右 ▶</button>
+    </div>
+  </div>
+
+  <!-- Ticket Close-up Popup -->
+  <div id="ticketOverlay" class="hidden">
+    <div class="ticket-card">
+      <div class="ticket-header">
+        <span>📷 喀嚓！你被拍了</span>
+        <span id="tkTag">舉發通知</span>
+      </div>
+      <div class="ticket-body">
+        <div class="ticket-title" id="tkTitle">違規項目</div>
+        <div class="ticket-stats">
+          <span id="tkFine">罰鍰 $3,000</span>
+          <span id="tkPts">記點 1 點</span>
+        </div>
+        <div class="ticket-why">
+          <strong>為什麼這樣規定？</strong>
+          <span id="tkReason">法規說明</span>
+        </div>
+        <button class="ticket-btn" id="btnTkNext" type="button">知道了，繼續開 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Modal -->
+  <div class="overlay" id="startOverlay">
+    <div class="modal">
+      <div class="badge">第一階段｜國道篇</div>
+      <h1>🇹🇼 台灣國道求生記</h1>
+      <p>不用管油門和方向盤，車子會自動往前開！你只需要用<strong>一隻手</strong>照平常的習慣做駕駛決策，我們來看看這趟 3 公里國道你會被拍幾張。</p>
+      <div class="feature-list">
+        <div class="feature-item">👆 <strong>左右滑動或點按鈕</strong>：換車道（左／中／右／路肩）</div>
+        <div class="feature-item">💡 <strong>獨立方向燈</strong>：遊戲不會提醒你，忘記按直接拍</div>
+        <div class="feature-item">📸 <strong>罰單特寫＋正確開法對照</strong>：讓你真正記住為什麼會被罰</div>
+      </div>
+      <button class="primary-btn" id="btnStart" type="button">上國道，開始這趟行程</button>
+    </div>
+  </div>
+
+  <!-- End Modal -->
+  <div class="overlay hidden" id="endOverlay">
+    <div class="modal">
+      <div class="badge" id="endBadge">稱號</div>
+      <h1 id="endTitle">抵達交流道！</h1>
+      <p id="endSummary"></p>
+      <div style="font-size:13px;font-weight:800;color:#38bdf8;margin-bottom:6px;">📋 你的開法 vs 正確開法對照</div>
+      <div class="compare-box" id="compareBox"></div>
+      <button class="primary-btn" id="btnRestart" type="button">再跑一趟，挑戰零罰單</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const app = document.getElementById('app');
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const flashEl = document.getElementById('flash');
+  const signBanner = document.getElementById('signBanner');
+
+  const hudMoney = document.getElementById('hudMoney');
+  const hudSpeed = document.getElementById('hudSpeed');
+  const hudPoints = document.getElementById('hudPoints');
+  const hudDist = document.getElementById('hudDist');
+  const progressFill = document.getElementById('progressFill');
+
+  const btnSlow = document.getElementById('btnSlow');
+  const btnCruise = document.getElementById('btnCruise');
+  const btnFast = document.getElementById('btnFast');
+  const btnLeft = document.getElementById('btnLeft');
+  const btnRight = document.getElementById('btnRight');
+  const btnSig = document.getElementById('btnSig');
+  const sigStatus = document.getElementById('sigStatus');
+
+  const ticketOverlay = document.getElementById('ticketOverlay');
+  const btnTkNext = document.getElementById('btnTkNext');
+  const startOverlay = document.getElementById('startOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+  const btnStart = document.getElementById('btnStart');
+  const btnRestart = document.getElementById('btnRestart');
+
+  let W = 400, H = 700;
+  function resize() {
+    W = app.clientWidth;
+    H = app.clientHeight;
+    canvas.width = W * window.devicePixelRatio;
+    canvas.height = H * window.devicePixelRatio;
+    ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Audio API
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playShutter() {
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(950, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.13);
+  }
+  function playTick() {
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(640, now);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.05);
+  }
+
+  // Lanes: 0 = 內側(超車道), 1 = 中線, 2 = 外側, 3 = 路肩(禁行)
+  const TOTAL_DIST = 3000; // meters (3.0 km)
+  let state = 'start'; // start | playing | paused_ticket | ended
+  let dist, speed, targetSpeed, lane, visualLane, signalOn, signalTimer, blinkTimer;
+  let money, points, tickets, flags, roadScroll, elapsed;
+  let aiCars = [];
+
+  function resetGame() {
+    dist = 0;
+    lane = 0;        // Deliberately start in Inner Lane (內側) to test lane hogging!
+    visualLane = 0;
+    speed = 92;      // Slightly below 100
+    targetSpeed = 92;
+    signalOn = false;
+    signalTimer = 0;
+    blinkTimer = 0;
+    money = 36000;
+    points = 0;
+    tickets = [];
+    flags = {
+      innerHogTimer: 0,
+      innerHogCaught: false,
+      tailgateCaught: false,
+      camCaught: false,
+      shoulderCaught: false,
+      exitCaught: false,
+      noSigCount: 0,
+      noSigShown: false
+    };
+    roadScroll = 0;
+    elapsed = 0;
+    aiCars = [];
+    setSpeedBtn('cruise');
+    updateSignalUI();
+    updateHUD();
+    showBanner('國道一號北上｜限速 100 km/h', '');
+  }
+
+  function showBanner(text, type = '') {
+    signBanner.textContent = text;
+    signBanner.className = type;
+    signBanner.style.opacity = '1';
+  }
+  function hideBanner() {
+    signBanner.style.opacity = '0';
+  }
+
+  function setSpeedBtn(mode) {
+    btnSlow.classList.toggle('active', mode === 'slow');
+    btnCruise.classList.toggle('active', mode === 'cruise');
+    btnFast.classList.toggle('active', mode === 'fast');
+    if (mode === 'slow') targetSpeed = 85;
+    if (mode === 'cruise') targetSpeed = 100;
+    if (mode === 'fast') targetSpeed = 118;
+  }
+
+  btnSlow.addEventListener('click', () => { ensureAudio(); setSpeedBtn('slow'); });
+  btnCruise.addEventListener('click', () => { ensureAudio(); setSpeedBtn('cruise'); });
+  btnFast.addEventListener('click', () => { ensureAudio(); setSpeedBtn('fast'); });
+
+  function updateSignalUI() {
+    btnSig.classList.toggle('active', signalOn);
+    sigStatus.textContent = signalOn ? '閃爍中' : '未開啟';
+  }
+
+  btnSig.addEventListener('click', () => {
+    ensureAudio();
+    signalOn = !signalOn;
+    signalTimer = 0;
+    if (signalOn) playTick();
+    updateSignalUI();
+  });
+
+  function changeLane(delta) {
+    if (state !== 'playing') return;
+    ensureAudio();
+    const next = Math.max(0, Math.min(3, lane + delta));
+    if (next === lane) return;
+
+    // Check if signal was turned on before changing lane!
+    if (!signalOn) {
+      flags.noSigCount++;
+      triggerTicket(
+        '變換車道未依規定使用方向燈',
+        3000,
+        1,
+        '國道車速快，後車需要提前知道你的動向。變換車道前應先打方向燈並確認安全，不是邊切邊打或根本不打。',
+        '你直接切車道，沒有先開方向燈',
+        '先點「方向燈」亮起來，再滑動換車道'
+      );
+    }
+
+    lane = next;
+    // Auto turn off signal shortly after lane change
+    if (signalOn) {
+      signalTimer = 2.6;
+    }
+
+    // Immediate shoulder check
+    if (lane === 3 && !flags.shoulderCaught && dist < 2450) {
+      flags.shoulderCaught = true;
+      triggerTicket(
+        '違規行駛路肩',
+        4000,
+        1,
+        '路肩平常是留給救護車、警車與故障車輛使用的緊急通道；除非告示牌明確寫「開放路肩」且在時段內，否則不能行駛。',
+        '切到外側「路肩」想超車',
+        '維持在中線或外側車道，不要切上路肩'
+      );
+    }
+  }
+
+  btnLeft.addEventListener('click', () => changeLane(-1));
+  btnRight.addEventListener('click', () => changeLane(1));
+
+  // Swipe gestures on canvas
+  let touchStartX = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    touchStartX = e.clientX;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (touchStartX === null) return;
+    const dx = e.clientX - touchStartX;
+    touchStartX = null;
+    if (Math.abs(dx) > 36) {
+      changeLane(dx > 0 ? 1 : -1);
+    }
+  });
+
+  function triggerTicket(title, fine, pts, reason, badAct, goodAct) {
+    money = Math.max(0, money - fine);
+    points += pts;
+    tickets.push({ title, fine, pts, reason, badAct, goodAct });
+
+    // Camera flash + shutter
+    flashEl.style.opacity = '0.88';
+    setTimeout(() => flashEl.style.opacity = '0', 110);
+    playShutter();
+
+    // Pause and show close-up ticket
+    state = 'paused_ticket';
+    document.getElementById('tkTitle').textContent = title;
+    document.getElementById('tkFine').textContent = `罰鍰 $${fine.toLocaleString()}`;
+    document.getElementById('tkPts').textContent = pts > 0 ? `記點 ${pts} 點` : '無記點';
+    document.getElementById('tkReason').textContent = reason;
+    ticketOverlay.classList.remove('hidden');
+    updateHUD();
+  }
+
+  btnTkNext.addEventListener('click', () => {
+    ticketOverlay.classList.add('hidden');
+    if (points >= 12 || money <= 0) {
+      endGame();
+    } else {
+      state = 'playing';
+    }
+  });
+
+  btnStart.addEventListener('click', () => {
+    ensureAudio();
+    resetGame();
+    startOverlay.classList.add('hidden');
+    endOverlay.classList.add('hidden');
+    state = 'playing';
+  });
+
+  btnRestart.addEventListener('click', () => {
+    ensureAudio();
+    resetGame();
+    endOverlay.classList.add('hidden');
+    state = 'playing';
+  });
+
+  function updateHUD() {
+    hudMoney.textContent = `$${money.toLocaleString()}`;
+    hudMoney.classList.toggle('danger', money < 20000);
+    hudSpeed.textContent = `${Math.round(speed)} km/h`;
+    hudPoints.textContent = `${points} / 12`;
+    hudPoints.classList.toggle('danger', points >= 6);
+    const pct = Math.min(100, (dist / TOTAL_DIST) * 100);
+    progressFill.style.width = `${pct}%`;
+    hudDist.textContent = `${(dist / 1000).toFixed(1)} / 3.0 km`;
+  }
+
+  function endGame() {
+    state = 'ended';
+    const totalFine = tickets.reduce((s, t) => s + t.fine, 0);
+    let badge = '🏆 國道模範駕駛';
+    let title = '順利抵達交流道！';
+    if (points >= 12) {
+      badge = '🚫 駕照吊扣 2 個月';
+      title = '記點爆表，請改搭高鐵';
+    } else if (tickets.length === 0) {
+      badge = '🏆 完美零違規';
+      title = '你是國道清流！';
+    } else if (tickets.length >= 3) {
+      badge = '💥 國道罰單製造機';
+      title = '這趟開得荷包好痛';
+    } else {
+      badge = '😅 台灣常見駕駛';
+      title = '差一點就完美過關！';
+    }
+    document.getElementById('endBadge').textContent = badge;
+    document.getElementById('endTitle').textContent = title;
+    document.getElementById('endSummary').textContent =
+      `這趟 3 公里國道共被開了 ${tickets.length} 張罰單，累計罰鍰 $${totalFine.toLocaleString()}，累計記點 ${points} 點。`;
+
+    const box = document.getElementById('compareBox');
+    if (tickets.length === 0) {
+      box.innerHTML = '<div class="compare-card" style="color:#86efac;text-align:center;font-weight:800;">全程零違規！你的國道觀念非常標準 👍</div>';
+    } else {
+      box.innerHTML = tickets.map(t => `
+        <div class="compare-card">
+          <div class="c-head"><span>${t.title}</span><span>-$${t.fine.toLocaleString()}</span></div>
+          <div class="c-bad">❌ 你的開法：${t.badAct}</div>
+          <div class="c-good">✅ 正確開法：${t.goodAct}</div>
+        </div>
+      `).join('');
+    }
+    endOverlay.classList.remove('hidden');
+  }
+
+  // Scenario Engine
+  function checkScenarios(dt) {
+    // 1. 0.0km - 0.7km: Inner lane hogging (內側佔用)
+    if (dist > 100 && dist < 720) {
+      if (lane === 0 && speed < 98) {
+        flags.innerHogTimer += dt;
+        showBanner('後車閃大燈！你開在內側超車道', 'warn');
+        if (flags.innerHogTimer > 3.2 && !flags.innerHogCaught) {
+          flags.innerHogCaught = true;
+          triggerTicket(
+            '內側車道未依規定行駛（龜速佔用）',
+            6000,
+            2,
+            '內側車道是「超車道」。在沒塞車的情況下，若未以最高速限行駛或後方有車想超車，就應該切回中線禮讓。',
+            '開在內側時速不到 100，後車閃燈也沒讓開',
+            '先打方向燈切到「中線車道」讓後車先過'
+          );
+        }
+      } else if (lane > 0) {
+        flags.innerHogTimer = 0;
+        showBanner('國道一號北上｜限速 100 km/h', '');
+      }
+    }
+
+    // 2. 0.9km - 1.35km: Fixed Speed Camera (測速照相)
+    if (dist >= 900 && dist < 1350) {
+      showBanner('📷 前方測速照相｜限速 100', 'danger');
+      if (dist > 1180 && dist < 1260 && speed > 110 && !flags.camCaught) {
+        flags.camCaught = true;
+        triggerTicket(
+          '國道超速行駛（超過速限 10 km/h 以上）',
+          3000,
+          1,
+          '一般國道寬容值通常為 10 km/h（以各路段公告為準）。超車時也應留意儀表板，避免經過照相機時超速被拍。',
+          `時速維持 ${Math.round(speed)} km/h 衝過測速照相`,
+          '看到測速標誌先點「巡航 (100)」或「減速 (90)」'
+        );
+      }
+    }
+
+    // 3. 1.5km - 2.0km: Tailgating / Slow truck ahead in lane 1
+    if (dist >= 1500 && dist < 1980) {
+      showBanner('⚠️ 前方中線有慢車，注意安全距離', 'warn');
+      if (dist > 1700 && dist < 1850 && lane === 1 && speed > 96 && !flags.tailgateCaught) {
+        flags.tailgateCaught = true;
+        triggerTicket(
+          '未保持安全距離（跟車過近）',
+          3000,
+          1,
+          '小型車在國道上應保持「車速除以 2」公尺的安全距離（時速 100 至少要 50 公尺）。跟太近遇到前車急煞根本來不及反應。',
+          '中線前方有慢車，卻沒有減速也沒換車道',
+          '提前點「減速 (90)」拉開距離，或打燈換車道'
+        );
+      }
+    }
+
+    // 4. 2.05km - 2.45km: Shoulder temptation
+    if (dist >= 2050 && dist < 2450) {
+      showBanner('🚫 路肩未開放時段，請勿行駛路肩', '');
+    }
+
+    // 5. 2.45km - 3.0km: Exit Ramp (下交流道槽化線)
+    if (dist >= 2450 && dist < 3000) {
+      showBanner('出口預告：前方右轉下交流道 ↗', 'warn');
+      if (dist > 2820 && lane < 2 && !flags.exitCaught) {
+        flags.exitCaught = true;
+        triggerTicket(
+          '下交流道未依規定變換車道（硬切／壓槽化線）',
+          3000,
+          1,
+          '快到交流道出口才從內側或中線硬切出來，很容易壓到白色斜線（槽化線）並造成後方急煞連環撞。應提前靠外側排隊。',
+          '快到出口了還留在內側／中線車道',
+          '看到「出口預告」就提早打燈切到「外側車道」'
+        );
+      }
+    }
+
+    if (dist >= TOTAL_DIST) {
+      endGame();
+    }
+  }
+
+  function step(dt) {
+    if (state !== 'playing') return;
+    elapsed += dt;
+
+    // Smooth speed transition
+    speed += (targetSpeed - speed) * Math.min(1, dt * 3.5);
+    const metersPerSec = (speed * 1000) / 3600 * 3.8; // accelerated game scale (~1.5-2 min trip)
+    dist += metersPerSec * dt;
+    roadScroll += speed * dt * 3.2;
+
+    // Smooth lane transition
+    visualLane += (lane - visualLane) * Math.min(1, dt * 10);
+
+    // Signal auto-cancel countdown & tick
+    if (signalOn) {
+      blinkTimer += dt;
+      if (blinkTimer >= 0.45) {
+        blinkTimer = 0;
+        playTick();
+      }
+      if (signalTimer > 0) {
+        signalTimer -= dt;
+        if (signalTimer <= 0) {
+          signalOn = false;
+          updateSignalUI();
+        }
+      }
+    }
+
+    // Spawn occasional visual traffic
+    if (Math.random() < dt * 0.85 && aiCars.length < 4) {
+      const l = Math.floor(Math.random() * 3);
+      aiCars.push({
+        lane: l,
+        y: -80,
+        speed: l === 0 ? 105 : l === 1 ? 82 : 76,
+        color: ['#64748b', '#94a3b8', '#475569', '#cbd5e1'][Math.floor(Math.random() * 4)]
+      });
+    }
+    aiCars.forEach(c => {
+      c.y += (speed - c.speed + 35) * dt * 2.4;
+    });
+    aiCars = aiCars.filter(c => c.y < H + 120 && c.y > -160);
+
+    checkScenarios(dt);
+    updateHUD();
+  }
+
+  // Drawing
+  function laneToX(l) {
+    const roadLeft = W * 0.08;
+    const roadW = W * 0.84;
+    const colW = roadW / 4; // 3 lanes + 1 shoulder
+    return roadLeft + colW * (l + 0.5);
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Background grass/side
+    ctx.fillStyle = '#1b3024';
+    ctx.fillRect(0, 0, W, H);
+
+    const roadLeft = W * 0.08;
+    const roadW = W * 0.84;
+    const colW = roadW / 4;
+
+    // Asphalt
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(roadLeft, 0, roadW, H);
+
+    // Shoulder slightly darker
+    ctx.fillStyle = '#293548';
+    ctx.fillRect(roadLeft + colW * 3, 0, colW, H);
+
+    // Left yellow line (inner barrier)
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(roadLeft, 0, 5, H);
+
+    // Right white solid line separating Outer Lane and Shoulder
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(roadLeft + colW * 3 - 2, 0, 5, H);
+
+    // Outer edge line
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(roadLeft + roadW - 4, 0, 4, H);
+
+    // Dashed lane dividers
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
+    ctx.lineWidth = 4;
+    const dashLen = 46, gapLen = 46;
+    const offset = roadScroll % (dashLen + gapLen);
+    [1, 2].forEach(i => {
+      const x = roadLeft + colW * i;
+      for (let y = -dashLen + offset; y < H; y += dashLen + gapLen) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + dashLen);
+        ctx.stroke();
+      }
+    });
+
+    // Lane labels near top faintly
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ['內側超車', '中線', '外側', '路肩'].forEach((t, i) => {
+      ctx.fillText(t, laneToX(i), 150);
+    });
+
+    // Draw AI Cars
+    aiCars.forEach(c => {
+      const x = laneToX(c.lane);
+      ctx.save();
+      ctx.translate(x, c.y);
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.roundRect(-18, -32, 36, 64, 8);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-13, -18, 26, 15);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-14, 29, 8, 3);
+      ctx.fillRect(6, 29, 8, 3);
+      ctx.restore();
+    });
+
+    // Draw scenario props on road
+    // Speed camera gantry at dist ~1200
+    if (dist > 950 && dist < 1300) {
+      const camY = H * 0.62 - (1220 - dist) * 2.2;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(roadLeft, camY - 6, roadW, 12);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(W / 2 - 22, camY - 12, 44, 24);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('測速', W / 2, camY + 4);
+    }
+
+    // Player Car
+    const px = laneToX(visualLane);
+    const py = H * 0.62;
+    ctx.save();
+    ctx.translate(px, py);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.roundRect(-18, -30, 40, 70, 10);
+    ctx.fill();
+
+    // Car body
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.roundRect(-20, -35, 40, 70, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Windshield & rear window
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-15, -20, 30, 17, 4);
+    ctx.fill();
+    ctx.fillRect(-14, 15, 28, 10);
+
+    // Headlights
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-15, -35, 8, 4);
+    ctx.fillRect(7, -35, 8, 4);
+
+    // Brake lights
+    if (targetSpeed < 95) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-16, 32, 10, 4);
+      ctx.fillRect(6, 32, 10, 4);
+    }
+
+    // Blinkers
+    if (signalOn && Math.floor(elapsed * 4) % 2 === 0) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(-18, -30, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(18, -30, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-18, 30, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(18, 30, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  let lastT = performance.now();
+  function loop(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+    step(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

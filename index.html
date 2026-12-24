@@ -959,6 +959,9 @@
   let money, points, tickets, roadScroll, elapsed, exitCaught, shoulderOpen;
   const SHOULDER_OPEN=[3200,6800], SHOULDER_NO_BACK=5900; // 開放路肩路段/禁止變換車道告示位置
   let signalOnTime=0, signalWarned=false, signalChangeDone=false, shoulderSpeedTime=0;
+  const SHOULDER_SPEED_GRACE = 4; // 進開放路肩超速先警告倒數4秒，持續未減速才拍；減速中凍結倒數延長寬限
+  let shoulderLinkUsed=false, shoulderLinkActive=false, shoulderDecelerating=false, shoulderDecelShown=false;
+  let shoulderPrevSpeed=null, shoulderSpeedTrend=0, shoulderCountdownShown=-1;
   let realElapsed=0, ticketQueue=[], ticketShowing=false, pendingEnd=null, slowMoTime=0, signalSince=0, signalIdleWarned=false;
   let shoulderIllegalAt=-9999, shoulderSpeedAt=-9999, shoulderWarned=false, shoulderGraceEligible=false, shoulderEarlyWarned=false, lastEventId=null, bannerPrio=0, bannerUntil=0, endOutcome=null;
   let shoulderGraceCutDeadline=0, shoulderGraceCutCount=0; // 6800-7400寬限段切入：當下警告＋限期切回，不下一幀突襲開單
@@ -1077,8 +1080,8 @@
     },
     {
       id: 'speed_cam',
-      banner: () => `📷 前方測速照相｜限速 ${currentLimit()}，現在往後拉推桿降速`,
-      instruction: () => `現在：往後拉推桿到 ${currentLimit()} 以下（或拉到60），放開定速，通過測速點不要超速`,
+      banner: () => `📷 前方測速照相（多拍車尾）｜限速 ${currentLimit()}，現在往後拉推桿降速`,
+      instruction: () => `現在：往後拉推桿到 ${currentLimit()} 以下（或拉到60），放開定速；測速多在通過後拍車尾，通過前後都不要超速`,
       type: 'danger',
       duration: 8.5,
       canTrigger: () => lane < 3,
@@ -1088,8 +1091,8 @@
         fine: 3000,
         pts: 2,
         source: 'camera',
-        reason: () => `本路段速限${currentLimit()}，遊戲寬容值統一為速限+10 km/h（超過${currentLimit()+10}才拍；實際執法寬容依裁罰基準，行車仍應守速限）。處罰條例第33條第1項第1款罰3,000~6,000。超車時也應留意時速，避免經過測速照相時被拍。`,
-        bad: '經過測速照相時仍維持高速超速',
+        reason: () => `本路段速限${currentLimit()}，遊戲寬容值統一為速限+10 km/h（超過${currentLimit()+10}才拍；實際執法寬容依裁罰基準，行車仍應守速限）。固定測速大多拍車尾：車輛通過測速點後，鏡頭朝行車方向拍後方牌照，不是迎面拍車頭。處罰條例第33條第1項第1款罰3,000~6,000。`,
+        bad: '通過測速點後車尾被拍時仍維持高速超速',
         good: () => `看到測速標誌先往後拉推桿到速限 ${currentLimit()} 以下，放開定速巡航`
       }
     },
@@ -1274,7 +1277,9 @@
     exitCaught = false;
     shoulderOpen = false;
     signalOnTime = 0; signalWarned = false; signalChangeDone = false;
-    shoulderSpeedTime = 0; ticketQueue=[]; ticketShowing=false; pendingEnd=null; slowMoTime=0; signalSince=0; signalIdleWarned=false;
+    shoulderSpeedTime = 0; shoulderLinkUsed=false; shoulderLinkActive=false; shoulderDecelerating=false; shoulderDecelShown=false;
+    shoulderPrevSpeed=null; shoulderSpeedTrend=0; shoulderCountdownShown=-1;
+    ticketQueue=[]; ticketShowing=false; pendingEnd=null; slowMoTime=0; signalSince=0; signalIdleWarned=false;
     shoulderIllegalAt=-9999; shoulderSpeedAt=-9999; shoulderWarned=false; shoulderGraceEligible=false; shoulderEarlyWarned=false; lastEventId=null; bannerPrio=0; bannerUntil=0; endOutcome=null;
     shoulderGraceCutDeadline=0; shoulderGraceCutCount=0;
     tailgateTime=0; tailgateArmed=true; tailgateWarned=false; tailgateLinkUsed=false; cutInWatch=null; rampWarned=false; rampSpeedTime=0; rampTicketed=false;
@@ -1701,12 +1706,18 @@
     money = Math.max(0, money - fine);
     points = Math.min(12, points + effPts); // 記點封頂12，只累計攔停舉發
     tickets.push({ title, fine, pts: effPts, ptsStatutory: pts, source: src, reason, badAct, goodAct });
-    slowMo = false; slowMoTime = 0; // 吃單必清林克時間，不卡死
+    slowMo = false; slowMoTime = 0; shoulderLinkActive = false; // 吃單必清林克時間，不卡死
     decisionBar.classList.add('hidden');
     ticketQueue.push(tickets[tickets.length - 1]);
-    flashEl.style.opacity = '0.88';
-    setTimeout(() => flashEl.style.opacity = '0', 110);
-    playShutter();
+    if (src === 'camera') {
+      // 固定測速多拍車尾：閃光從車後下方亮起（通過測速點後拍後牌照），不是迎面打在車頭
+      flashEl.style.background = 'radial-gradient(circle at 50% 82%, rgba(255,255,255,.96) 0%, rgba(255,255,255,.42) 38%, rgba(255,255,255,0) 72%)';
+      flashEl.style.opacity = '0.92';
+      setTimeout(() => flashEl.style.opacity = '0', 110);
+      playShutter();
+    } else {
+      flashEl.style.opacity = '0'; // 攔停舉發沒有測速閃光
+    }
     state = 'paused_ticket';
     if (!ticketShowing) showNextTicket();
     else { const el=document.getElementById('tkTitle'); if (ticketQueue.length && !el.textContent.includes('後面還有')) el.textContent += `（後面還有 ${ticketQueue.length} 張）`; }
@@ -1719,7 +1730,7 @@
     document.getElementById('tkTitle').textContent = t.title + (ticketQueue.length ? `（後面還有 ${ticketQueue.length} 張）` : '');
     document.getElementById('tkFine').textContent = `罰鍰 $${t.fine.toLocaleString()}`;
     const headEl = document.getElementById('tkHead');
-    if (headEl) headEl.textContent = t.source === 'stop' ? '🚔 被攔停舉發了' : '📷 喀嚓！你被拍了';
+    if (headEl) headEl.textContent = t.source === 'stop' ? '🚔 被攔停舉發了' : '📷 喀嚓！車尾被拍了';
     document.getElementById('tkTag').textContent = SOURCE_LABEL[t.source] || '舉發通知';
     document.getElementById('tkPts').textContent = t.source === 'camera'
       ? '科技執法逕行舉發・不記點'
@@ -1899,20 +1910,20 @@
     if (!slowMo) return;
     ensureAudio();
     decisionBar.classList.add('hidden');
-    slowMo = false; slowMoTime = 0;
+    slowMo = false; slowMoTime = 0; shoulderLinkActive = false;
   });
 
 
   // ===== 科目練習：同一套判定，專項情境 =====
   const SUBJECTS = [
-    {id:'shoulder_open',icon:'🟢',name:'路肩開放',desc:'看告示進路肩、速限60',limit:110,startDist:2600,endDist:4700,lane:2,objective:'在開放段打右燈進路肩，並往後拉推桿降到60',point:'開放路肩限小車、速限60，過「禁止變換車道」告示就不能再切換。（教學情境，該路段未必實際設置）',setup(){},pass:()=>!!subjectFlags.enteredShoulder},
+    {id:'shoulder_open',icon:'🟢',name:'路肩開放',desc:'看告示進路肩、速限60',limit:110,startDist:2600,endDist:4700,lane:2,objective:'在開放段打右燈進路肩，並往後拉推桿降到60',point:'開放路肩限小車、速限60，過「禁止變換車道」告示就不能再切換。遊戲進路肩超速先警告倒數4秒、減速中延長寬限，持續未減速才拍。（教學情境，該路段未必實際設置）',setup(){},pass:()=>!!subjectFlags.enteredShoulder},
     {id:'shoulder_closed',icon:'⛔',name:'路肩未開放',desc:'慢車擋道也不能借路肩',limit:110,startDist:400,endDist:1900,lane:2,objective:'前方慢貨車擋道：跟車或打左燈超車，不要進路肩',point:'路肩供緊急停靠，沒開放告示切入罰3,000~6,000（第33條第1項第9款，攔停記2點）。不動跟車即正確。',setup(){aiCars.push({lane:2,visualLane:2,y:-120,speed:62,curSpeed:62,color:'#d97706',isTruck:true,laneCooldown:999});},pass:()=>!subjectFlags.enteredShoulder},
     {id:'signal',icon:'💡',name:'方向燈',desc:'切換前先打燈、切完關（法規沒規定秒數）',limit:110,startDist:0,endDist:1000,lane:1,objective:'打對邊方向燈變換一次車道，切完關燈',point:'法規沒規定打燈後幾秒要切：切換前有打對邊方向燈就行，顯示至完成變換車道（安全規則第109條：先顯示欲變換方向燈光，顯示至完成變換車道行為）。完成後關閉。',setup(){},pass:()=>!!subjectFlags.changedLane && signalDir===0},
     {id:'inner_hog',icon:'🚨',name:'內側車道佔用',desc:'低速佔用、後車受阻才罰',limit:110,startDist:0,endDist:1500,lane:0,speed:92,event:'inner_hog',objective:'你以92佔用內側、後車受阻：切回中線讓道（或加速到速限110不堵塞）',point:'小型車以最高速限110（或接近速限）行駛內側、不堵塞不罰（管制規則第8條）；低於速限且後車受阻致堵塞超車道，罰6,000~12,000（第33條第2項，攔停記1點），與一般未依規定行駛車道3,000~6,000不同。',setup(){},pass:()=>lane!==0||speed>=105}, // 切回中線，或加速到接近速限(105+)不堵塞，皆過關（與objective一致）
     {id:'safe_distance',icon:'📏',name:'安全距離／貼車',desc:'慢貨車前方保持車距',limit:110,startDist:0,endDist:1600,lane:1,event:'slow_truck',objective:'實際動作：打燈切道超車，或往後拉推桿到60保持距離跟車2.5秒以上；完全不操作不過關',point:'安全距離約車速除以2公尺，110km/h至少55公尺。未保持安全距離罰3,000~6,000（第33條第1項第2款，攔停記2點）。ACC自動跟車不算你完成動作，要自己減速或切道。',setup(){},pass:()=>!!subjectFlags.safeAction},
     {id:'cut_in',icon:'↘️',name:'切入太近',desc:'右後方有車，確認距離再切',limit:110,startDist:0,endDist:1300,lane:1,objective:'加速拉開與右後車距離，再打右燈切到外側',point:'變換車道不得未保持安全距離，硬切逼後車煞車會被罰。',setup(){aiCars.push({lane:2,visualLane:2,y:H*0.62+115,speed:104,curSpeed:104,color:'#334155',laneCooldown:999,noYield:true});},pass:()=>lane===2},
     {id:'construction',icon:'🚧',name:'施工區',desc:'錐桶封閉目前車道',limit:110,startDist:0,endDist:1600,lane:1,event:'road_work',objective:'提前打燈離開封閉車道',point:'依施工標誌提前匯入旁車道，硬闖施工區危險又違規。',setup(){},pass:()=>true},
-    {id:'speed_cam',icon:'📷',name:'測速照相',desc:'前方300m測速，先減速',limit:110,startDist:0,endDist:1300,lane:1,speed:'fast',event:'speed_cam',objective:'你以128行駛（速限110）：看到測速告示往後拉推桿降回110以下',point:'經過測速點超過速限+10（遊戲寬容，即120）就被拍；科技執法逕行舉發不記點。',setup(){},pass:()=>true},
+    {id:'speed_cam',icon:'📷',name:'測速照相',desc:'前方300m測速，先減速',limit:110,startDist:0,endDist:1300,lane:1,speed:'fast',event:'speed_cam',objective:'你以128行駛（速限110）：看到測速告示往後拉推桿降回110以下',point:'固定測速大多拍車尾，通過測速點後拍後方牌照；超過速限+10（遊戲寬容，即120）就被拍，科技執法逕行舉發不記點。',setup(){},pass:()=>true},
     {id:'overspeed',icon:'⚡',name:'超速',desc:'推太快不是定速速度',limit:110,startDist:0,endDist:1300,lane:1,speed:'fast',event:'speed_cam',banner:()=>'⚡ 你正以128行駛｜限速110，前方測速',objective:'往後拉推桿降回110以內，不要定速超速巡航',point:'超車可短暫加速，但持續超過速限行駛一樣違規。',setup(){},pass:()=>targetSpeed<=110},
     {id:'section_speed',icon:'🧮',name:'區間測速',desc:'台61鹿港情境：看平均速率',limit:90,startDist:0,endDist:1900,lane:1,speed:'fast',event:'section_speed',objective:'台61鹿港區間測速（速限90）：整段平均降到100以內',point:'區間測速以距離÷時間算平均，終點前減速救不回來。台61北向177K→168.1K速限90，科技執法逕行舉發不記點。',setup(){},pass:()=>true},
     {id:'climbing',icon:'⛰️',name:'爬坡道',desc:'龍潭/名間情境：慢速靠右',limit:110,startDist:0,endDist:1600,lane:2,event:'climbing_lane',objective:'往後拉推桿到60靠右慢慢爬，或切回主線（爬坡道只在龍潭→關西、南投→名間等設有爬坡道路段）',point:'爬坡道供低於最低速限車輛使用，利用它超車屬違規超車會被罰（攔停記2點）。',setup(){},pass:()=>true},
@@ -2166,7 +2177,7 @@
     if (slowMo) { slowMoTime += dt; dt *= 0.12; // 林克時間，6秒逾時自動恢復；選擇題不逾時消失，給充足決策時間
       if (slowMoTime > 6) {
         if (choiceHandler) { slowMoTime = 0; decisionBar.classList.remove('hidden'); }
-        else { slowMo = false; slowMoTime = 0; decisionBar.classList.add('hidden'); showBanner('⏳ 林克時間結束，恢復正常速度', 'warn', 3); }
+        else { slowMo = false; slowMoTime = 0; shoulderLinkActive = false; decisionBar.classList.add('hidden'); showBanner('⏳ 林克時間結束，恢復正常速度', 'warn', 3); }
       } }
     if (!Number.isFinite(lane)) lane = 1;
     if (!Number.isFinite(visualLane)) visualLane = lane;
@@ -2341,18 +2352,72 @@
           '處罰條例第33條第1項第9款：未依規定使用路肩罰3,000~6,000元，攔停舉發記2點。路肩供緊急停靠救援，只有告示「開放路肩」時段內小車才能走；持續行駛會分段連續舉發。',
           '告示沒開放就切進路肩', '看路邊告示：有「路肩限行小車」才可走', 'stop');
       } else if ((shoulderOpen || (dist > SHOULDER_OPEN[1] && dist <= SHOULDER_GRACE_END)) && speed > 70 && dist - shoulderSpeedAt > 1500) {
-        shoulderSpeedTime += dt;
-        if (!shoulderWarned) { shoulderWarned = true; showBanner('⚠️ 開放路肩速限 60，請減速', 'warn', 3); speak('開放路肩速限六十，請減速'); }
-        if (shoulderSpeedTime > 3) {
-          shoulderSpeedAt = dist; shoulderSpeedTime = 0;
-          triggerTicket('開放路肩超速（速限60）', 3000, 2,
-            '開放路肩速限原則60 km/h（遊戲寬容值統一+10，超過70開罰），路肩比一般車道窄，不能用主線速度跑。處罰條例第33條第1項第1款罰3,000~6,000。',
-            '在開放路肩開超過70', '進路肩先降到60以下', 'camera');
+        // 進開放路肩常還帶著主線速度：先警告＋4秒寬限倒數，2秒仍未減速進林克時間；
+        // 已拉推桿到70以下、或車速趨勢明確下降時凍結倒數（減速中延長寬限），降到70以下不拍。
+        // 只有倒數走完仍持續超速、且不在減速，才開單，避免正要減速就被突襲。
+        const leverDecelerating = targetSpeed <= 70 && speed > targetSpeed + 2;
+        shoulderDecelerating = leverDecelerating || shoulderSpeedTrend <= -2.5;
+        if (!shoulderWarned) {
+          shoulderWarned = true; shoulderCountdownShown = SHOULDER_SPEED_GRACE;
+          showBanner(`⚠️ 開放路肩速限 60｜現在 ${Math.round(speed)}，往後拉推桿到60｜寬限 ${SHOULDER_SPEED_GRACE} 秒，持續超速才拍`, 'warn', 3);
+          speak('開放路肩速限六十，請往後拉推桿減速');
+        }
+        if (shoulderDecelerating) {
+          if (!shoulderDecelShown) {
+            shoulderDecelShown = true;
+            showBanner(`✅ 減速中（${Math.round(speed)}→定速 ${Math.round(targetSpeed)}）｜寬限延長，降到70以下不拍`, 'info', 3);
+          }
+        } else {
+          shoulderDecelShown = false;
+          shoulderSpeedTime += dt;
+          const remain = Math.max(0, SHOULDER_SPEED_GRACE - shoulderSpeedTime);
+          const remainShown = Math.ceil(remain);
+          if (remainShown !== shoulderCountdownShown && remain > 0) {
+            shoulderCountdownShown = remainShown;
+            showBanner(`⚠️ 開放路肩速限 60｜現在 ${Math.round(speed)}，往後拉推桿到60｜寬限剩 ${remainShown} 秒`, 'warn', 3);
+          }
+          if (!shoulderLinkUsed && shoulderSpeedTime >= 2) {
+            shoulderLinkUsed = true;
+            if (!slowMo) {
+              shoulderLinkActive = true;
+              pauseForDecision('⏳ 林克時間！開放路肩超速了',
+                `開放路肩速限60，你現在 ${Math.round(speed)}、定速 ${Math.round(targetSpeed)}。往後拉右邊推桿到60，車速開始下降就延長寬限；倒數剩約 ${Math.max(1, Math.ceil(remain))} 秒，持續超速才拍。選好按繼續（6秒後自動恢復）。`);
+              slowMoTime = 0;
+            }
+          }
+          if (shoulderSpeedTime >= SHOULDER_SPEED_GRACE) {
+            shoulderSpeedAt = dist; shoulderSpeedTime = 0; shoulderWarned = false;
+            shoulderLinkUsed = false; shoulderLinkActive = false; shoulderDecelerating = false; shoulderDecelShown = false; shoulderCountdownShown = -1;
+            triggerTicket('開放路肩超速（速限60）', 3000, 2,
+              '開放路肩速限原則60 km/h（遊戲寬容值統一+10，超過70才拍），路肩比一般車道窄，不能用主線速度跑。進路肩已先警告並給4秒寬限，減速中會延長；倒數走完仍持續超速才開單。處罰條例第33條第1項第1款罰3,000~6,000。',
+              `警告後仍在開放路肩開約${Math.round(speed)}，定速${Math.round(targetSpeed)}未減速`, '進路肩就往後拉推桿到60，車速下降中不會被拍', 'camera');
+          }
         }
       }
     }
-    if (lane !== 3) { shoulderSpeedTime = 0; shoulderWarned = false; }
-    if (speed <= 62) { shoulderSpeedTime = 0; shoulderWarned = false; } else if (speed <= 70) shoulderSpeedTime = Math.max(0, shoulderSpeedTime - dt);
+    if (lane !== 3) {
+      shoulderSpeedTime = 0; shoulderWarned = false; shoulderLinkUsed = false; shoulderDecelerating = false;
+      shoulderDecelShown = false; shoulderCountdownShown = -1;
+      if (shoulderLinkActive && slowMo && !choiceHandler) { slowMo = false; slowMoTime = 0; decisionBar.classList.add('hidden'); }
+      shoulderLinkActive = false;
+    }
+    if (speed <= 62) {
+      shoulderSpeedTime = 0; shoulderWarned = false; shoulderLinkUsed = false; shoulderDecelerating = false;
+      shoulderDecelShown = false; shoulderCountdownShown = -1;
+    } else if (speed <= 70) {
+      shoulderSpeedTime = Math.max(0, shoulderSpeedTime - dt); shoulderDecelerating = false; shoulderDecelShown = false;
+      if (shoulderLinkActive && slowMo && !choiceHandler) {
+        slowMo = false; slowMoTime = 0; shoulderLinkActive = false; decisionBar.classList.add('hidden');
+        showBanner('✅ 已降到70以下，開放路肩超速寬限解除', 'info', 3);
+      }
+    }
+    // 車速趨勢（km/h/秒，EMA平滑）：供開放路肩「減速中延長寬限」判定，ACC自動降速也算減速中
+    if (shoulderPrevSpeed === null) shoulderSpeedTrend = 0;
+    else {
+      const instTrend = Math.max(-60, Math.min(60, (speed - shoulderPrevSpeed) / Math.max(dt, 0.001)));
+      shoulderSpeedTrend = shoulderSpeedTrend * 0.65 + instTrend * 0.35;
+    }
+    shoulderPrevSpeed = speed;
 
     // 易違規路段：接近執法點再提醒（完整模式，每點一次）
     if (gameMode === 'full') segScene().points.forEach(([d, txt, voice], i) => {
@@ -3615,16 +3680,45 @@
         ctx.fillStyle = '#374151'; ctx.fillRect(cx - 8 * s, cy + 44 * s, 16 * s, 6 * s);
         const boxGrad = ctx.createLinearGradient(cx - 17 * s, 0, cx + 17 * s, 0);
         boxGrad.addColorStop(0, '#c3cad2'); boxGrad.addColorStop(0.5, '#94a3b8'); boxGrad.addColorStop(1, '#64748b');
+        // 固定測速多拍車尾：來車先看到的是機箱背板，鏡頭在下游面朝行車方向（畫面上方），
+        // 車輛通過後才拍後方牌照；不要把鏡頭畫成迎面朝來車拍車頭。
+        const dx = -13 * s, dy = -16 * s; // 機箱深度往下游（上）＋車道側（左）延伸
+        // 拍攝方向示意：從下游鏡頭往前方車道淡淡延伸，標明拍的是通過後的車尾
+        ctx.save();
+        ctx.strokeStyle = 'rgba(125,211,252,.38)'; ctx.lineWidth = Math.max(1, 1.6 * s); ctx.setLineDash([5 * s, 5 * s]);
+        ctx.beginPath();
+        ctx.moveTo(cx + dx - 8 * s, cy + dy - 30 * s);
+        ctx.lineTo(cx - 92 * s, cy - 118 * s);
+        ctx.lineTo(cx - 38 * s, cy - 128 * s);
+        ctx.lineTo(cx + dx + 6 * s, cy + dy - 24 * s);
+        ctx.closePath(); ctx.stroke(); ctx.restore();
+        // 機箱側面（深度）
+        ctx.fillStyle = '#64748b'; ctx.beginPath();
+        ctx.moveTo(cx - 17 * s, cy - 46 * s); ctx.lineTo(cx - 17 * s + dx, cy - 46 * s + dy);
+        ctx.lineTo(cx + 17 * s + dx, cy - 46 * s + dy); ctx.lineTo(cx + 17 * s, cy - 46 * s);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#526173'; ctx.beginPath();
+        ctx.moveTo(cx - 17 * s, cy - 46 * s); ctx.lineTo(cx - 17 * s + dx, cy - 46 * s + dy);
+        ctx.lineTo(cx - 17 * s + dx, cy - 4 * s + dy); ctx.lineTo(cx - 17 * s, cy - 4 * s);
+        ctx.closePath(); ctx.fill();
+        // 下游鏡頭面（只露上緣/側緣）：鏡筒朝下游車道方向伸出，鏡片背向來車
+        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.roundRect(cx - 17 * s + dx, cy - 46 * s + dy, 34 * s, 42 * s, 4 * s); ctx.fill();
+        ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.ellipse(cx - 6 * s + dx, cy - 38 * s + dy, 7 * s, 3.2 * s, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(191,219,254,.9)'; ctx.beginPath(); ctx.ellipse(cx - 7 * s + dx, cy - 39 * s + dy, 3.4 * s, 1.5 * s, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillRect(cx + 3 * s + dx, cy - 42 * s + dy, 9 * s, 5 * s); // 下游補光窗
+        // 背板（朝來車）：散熱孔＋螺絲，沒有迎面鏡頭
         ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(cx - 14 * s, cy - 42 * s, 34 * s, 42 * s, 4 * s); ctx.fill();
         ctx.fillStyle = boxGrad; ctx.beginPath(); ctx.roundRect(cx - 17 * s, cy - 46 * s, 34 * s, 42 * s, 4 * s); ctx.fill();
         ctx.fillStyle = '#475569'; ctx.fillRect(cx - 19 * s, cy - 50 * s, 38 * s, 5 * s);
-        ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(cx - 7 * s, cy - 30 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.arc(cx - 7 * s, cy - 30 * s, 4.6 * s, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(191,219,254,.95)'; ctx.beginPath(); ctx.arc(cx - 9 * s, cy - 32 * s, 1.6 * s, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(cx + 3 * s, cy - 36 * s, 10 * s, 8 * s);
+        ctx.strokeStyle = 'rgba(51,65,85,.75)'; ctx.lineWidth = Math.max(1, 1.4 * s);
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.moveTo(cx - 11 * s, cy - (38 - i * 5) * s); ctx.lineTo(cx + 11 * s, cy - (38 - i * 5) * s); ctx.stroke();
+        }
         const blinkA = 0.35 + 0.65 * Math.abs(Math.sin(performance.now() / 420));
-        ctx.fillStyle = `rgba(239,68,68,${blinkA})`; ctx.beginPath(); ctx.arc(cx + 8 * s, cy - 20 * s, 3.4 * s, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(9, 10 * s)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('測速', cx, cy - 12 * s);
+        ctx.fillStyle = `rgba(239,68,68,${blinkA})`; ctx.beginPath(); ctx.arc(cx + 12 * s, cy - 18 * s, 2.6 * s, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(9, 10 * s)}px sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText('測速', cx, cy - 18 * s);
+        ctx.font = `bold ${Math.max(8, 8 * s)}px sans-serif`; ctx.fillText('拍車尾', cx, cy - 8 * s);
       } else if (activeEvent.def.id === 'road_work' && activeEvent.blockLane !== null) {
         const bl = activeEvent.blockLane;
         const laneL = roadLeft + colW * bl;
@@ -3900,13 +3994,15 @@
       aiSpeeds:aiCars.map(c=>Math.round(c.speed)),subjectFlags:{...subjectFlags},activeEvent:activeEvent&&activeEvent.def.id,money,points,
       selectedSubjectIds:selectedSubjectIds.slice(),subjectQueue:subjectQueue.slice(),subjectQueueIndex,subjectQueuePhase,
       hazardOn, rampLimit:RAMP_LIMIT, rampWarned, rampTicketed, inExitLane:inExitLane(),
+      shoulderSpeed:{time:shoulderSpeedTime,remain:Math.max(0,SHOULDER_SPEED_GRACE-shoulderSpeedTime),warned:shoulderWarned,
+        linkUsed:shoulderLinkUsed,decelerating:shoulderDecelerating,trend:shoulderSpeedTrend},
       breakdownGuide: activeEvent&&activeEvent.def.id==='breakdown' ? {steps:breakdownStepState(activeEvent),now:stepGuideNow?stepGuideNow.textContent:'',visible:!!stepGuide&&!stepGuide.classList.contains('hidden'),timer:activeEvent.timer,elapsed:activeEvent.elapsed||0,extended:!!activeEvent.extended,choice:activeEvent.choice,hazard:!!activeEvent.hazard,parked:!!activeEvent.parked,triangle:!!activeEvent.triangle,triangleDistance:activeEvent.triangleDistance||0,triangleAttempts:activeEvent.triangleAttempts||0,phase:activeEvent.phase,hazardPanelVisible:!!hazardPanel&&!hazardPanel.classList.contains('hidden'),parkPanelVisible:!!parkPanel&&!parkPanel.classList.contains('hidden'),trianglePanelVisible:!!trianglePanel&&!trianglePanel.classList.contains('hidden'),triangleHint:triangleHint?triangleHint.textContent:'',triangleDistText:triangleDistEl?triangleDistEl.textContent:''} : null,
       banner:signBanner.textContent, decisionVisible:!decisionBar.classList.contains('hidden'), noChange:inNoChangeZone(), activeInstruction:(activeEvent&&activeEvent.def.instruction)?(typeof activeEvent.def.instruction==='function'?activeEvent.def.instruction():activeEvent.def.instruction):null, activeBanner:(activeEvent&&activeEvent.def.banner)?(typeof activeEvent.def.banner==='function'?activeEvent.def.banner():activeEvent.def.banner):null,
       segment:currentSegmentId, subjectQueueResults:subjectQueueResults.map(r=>({...r})), marking:markingAtDist(dist), noChangeRange:noChangeRange(), speedMode, throttleDragging, accActive, endOutcome, audio:{state:audioCtx?audioCtx.state:'none',unlocked:audioUnlocked,tickCount,tickQueued}}),
     step, changeLane, toggleSignal, setSpeedBtn, setTargetSpeed, updateThrottleUI, judgeTriangleDistance, activateHazard, activatePark, inNoChangeZone, shoulderOpenAllowed, markingAtDist, noChangeRange, ensureAudio, playTick,
     startEventForTest:(id)=>{ const d=EVENT_POOL.find(e=>e.id===id); if(d) startEvent(d); },
     clearAiForTest:()=>{ aiCars=[]; },
-    setStateForTest:(o)=>{ if(o.lane!==undefined){lane=o.lane;visualLane=o.lane;} if(o.dist!==undefined)dist=o.dist; if(o.speed!==undefined)speed=o.speed; if(o.targetSpeed!==undefined){targetSpeed=o.targetSpeed; updateThrottleUI();} } };
+    setStateForTest:(o)=>{ if(o.lane!==undefined){lane=o.lane;visualLane=o.lane;} if(o.dist!==undefined)dist=o.dist; if(o.speed!==undefined){speed=o.speed; shoulderPrevSpeed=speed; shoulderSpeedTrend=0;} if(o.targetSpeed!==undefined){targetSpeed=o.targetSpeed; updateThrottleUI();} } };
   function loop(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000);
     lastT = t;
